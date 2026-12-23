@@ -403,8 +403,13 @@ def _menu_block(detections, image_width):
     return {"type": "document", "blocks": sections} if sections else None
 
 
-def analyze_structure(image_shape, detections, grid, rendered_text):
+def analyze_structure(image_shape, detections, grid, rendered_text, *, pipeline="legacy"):
     """Return a JSON-safe display model while keeping flat text as fallback."""
+    if pipeline == "layout_v1":
+        from document_intelligence.region_planner import analyze_regions_v1
+
+        return analyze_regions_v1(image_shape, detections, grid, rendered_text)
+
     image_height, image_width = image_shape[:2]
     if grid:
         table = _table_block(detections, grid)

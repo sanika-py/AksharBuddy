@@ -32,10 +32,14 @@ def get_ocr_router() -> HybridOCRRouter:
                 engine2_monthly_budget=config.ocrspace_engine2_monthly_budget,
                 engine3_monthly_budget=config.ocrspace_engine3_monthly_budget,
             )
-            cloud = OCRSpaceProvider(config) if config.is_cloud_configured else None
+            cloud = (
+                OCRSpaceProvider(config)
+                if (config.ocr_pipeline == "legacy" and config.is_cloud_configured)
+                else None
+            )
             _default_router = HybridOCRRouter(
                 config,
-                local_provider=LocalOCRProvider(),
+                local_provider=LocalOCRProvider(pipeline=config.ocr_pipeline),
                 cloud_provider=cloud,
                 quota_ledger=ledger,
             )

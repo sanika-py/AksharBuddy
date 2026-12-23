@@ -79,12 +79,17 @@ class HybridOCRRouter:
         quota_ledger: OCRQuotaLedger | None = None,
     ) -> None:
         self.config = config
-        self.local_provider = local_provider or LocalOCRProvider()
-        self.cloud_provider = (
-            cloud_provider
-            if cloud_provider is not None
-            else (OCRSpaceProvider(config) if config.is_cloud_configured else None)
+        self.local_provider = local_provider or LocalOCRProvider(
+            pipeline=config.ocr_pipeline
         )
+        if config.ocr_pipeline == "layout_v1":
+            self.cloud_provider = None
+        else:
+            self.cloud_provider = (
+                cloud_provider
+                if cloud_provider is not None
+                else (OCRSpaceProvider(config) if config.is_cloud_configured else None)
+            )
         self.quota_ledger = quota_ledger
 
     def _select_cloud_engine(
@@ -141,8 +146,12 @@ class HybridOCRRouter:
         req = policy or OCRRequestPolicy()
         _report_or_cancel("Preparing image for OCR")
 
-        # ── Fast path: stay 100% local unless server AND user explicitly enable cloud ──
-        if not req.cloud_consent or self.config.provider != "ocrspace":
+        # ── Fast path: stay 100% local unless legacy pipeline + server + user enable cloud ──
+        if (
+            self.config.ocr_pipeline == "layout_v1"
+            or not req.cloud_consent
+            or self.config.provider != "ocrspace"
+        ):
             return self._run_local(image_input, language, fallback_used=False)
 
         fallback_warnings: list[str] = []

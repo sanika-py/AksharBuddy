@@ -18,6 +18,7 @@ jobs:
         working-directory: AksharBuddy/backend
     env:
       OCR_PROVIDER: local
+      AKSHARBUDDY_OCR_PIPELINE: legacy
       OCRSPACE_ENABLE_ENGINE3: "false"
     steps:
       - uses: actions/checkout@v4
@@ -46,6 +47,9 @@ jobs:
 
       - name: Run mocked backend regression & OCR test suite
         run: python -m unittest discover -s tests -v
+
+      - name: Run deterministic offline layout_v1 benchmark gate
+        run: python scripts/benchmark_offline_ocr.py --markdown
 
   flutter-checks:
     name: Flutter Static Analysis & Unit/Widget Tests

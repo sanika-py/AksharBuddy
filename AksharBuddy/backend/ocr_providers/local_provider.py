@@ -11,18 +11,29 @@ from modules import ocr as legacy_ocr
 
 from .base import (
     OCRCancelledError,
+    OCRConfigError,
     OCRInvalidInputError,
     OCRProvider,
     OCRProviderUnavailableError,
     OCRResult,
     OCRTimeoutError,
 )
+from .config import VALID_OCR_PIPELINES
 
 
 class LocalOCRProvider(OCRProvider):
-    """Offline OCR provider delegating directly to modules.ocr.extract_document."""
+    """Offline OCR provider delegating to legacy or layout_v1 local pipeline."""
 
     name = "local"
+
+    def __init__(self, *, pipeline: str = "legacy") -> None:
+        normalized = (pipeline or "legacy").strip().lower()
+        if normalized not in VALID_OCR_PIPELINES:
+            raise OCRConfigError(
+                f"Unsupported AKSHARBUDDY_OCR_PIPELINE {pipeline!r}. "
+                f"Choose one of: {', '.join(VALID_OCR_PIPELINES)}."
+            )
+        self.pipeline = normalized
 
     def extract_document(
         self,
@@ -31,7 +42,12 @@ class LocalOCRProvider(OCRProvider):
         **options: Any,
     ) -> OCRResult:
         try:
-            raw = legacy_ocr.extract_document(image_input, language=language)
+            if self.pipeline == "layout_v1":
+                from document_intelligence.pipeline import extract_document_layout_v1
+
+                raw = extract_document_layout_v1(image_input, language=language)
+            else:
+                raw = legacy_ocr.extract_document(image_input, language=language)
         except OCRCancelledError:
             raise
         except RuntimeError as exc:

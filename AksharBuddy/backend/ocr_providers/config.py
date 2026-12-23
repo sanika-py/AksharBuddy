@@ -14,6 +14,7 @@ from .base import OCRConfigError
 
 
 VALID_PROVIDERS = ("local", "ocrspace")
+VALID_OCR_PIPELINES = ("legacy", "layout_v1")
 VALID_OCRSPACE_ENGINES = ("2", "3")
 MAX_FREE_TIER_SAFE_BYTES = 900_000
 MAX_PDF_PAGES = 100
@@ -96,6 +97,7 @@ class OCRConfig:
     """
 
     provider: str = "local"
+    ocr_pipeline: str = "legacy"
     ocrspace_api_key: str = field(default="", repr=False)
     ocrspace_engine: str = "2"
     ocrspace_enable_engine3: bool = False
@@ -115,8 +117,12 @@ class OCRConfig:
 
     @property
     def is_cloud_enabled(self) -> bool:
-        """True only when cloud provider is explicitly selected AND configured."""
-        return self.provider == "ocrspace" and self.is_cloud_configured
+        """True only when legacy pipeline AND cloud provider are enabled and configured."""
+        return (
+            self.ocr_pipeline == "legacy"
+            and self.provider == "ocrspace"
+            and self.is_cloud_configured
+        )
 
     @property
     def cloud_configuration_error(self) -> str | None:
@@ -132,6 +138,7 @@ class OCRConfig:
         """Return safe diagnostics suitable for health/status output (never includes secrets)."""
         return {
             "provider": self.provider,
+            "pipeline": self.ocr_pipeline,
             "localAvailable": True,
             "cloudConfigured": self.is_cloud_configured,
             "cloudEnabled": self.is_cloud_enabled,
@@ -169,6 +176,19 @@ def load_ocr_config(
     if provider not in VALID_PROVIDERS:
         raise OCRConfigError(
             f"Unsupported OCR_PROVIDER {provider!r}. Choose one of: {', '.join(VALID_PROVIDERS)}."
+        )
+
+    ocr_pipeline = (env_source.get("AKSHARBUDDY_OCR_PIPELINE") or "legacy").strip().lower()
+    if ocr_pipeline not in VALID_OCR_PIPELINES:
+        raise OCRConfigError(
+            f"Unsupported AKSHARBUDDY_OCR_PIPELINE {ocr_pipeline!r}. "
+            f"Choose one of: {', '.join(VALID_OCR_PIPELINES)}."
+        )
+
+    if ocr_pipeline == "layout_v1" and provider != "local":
+        raise OCRConfigError(
+            "AKSHARBUDDY_OCR_PIPELINE=layout_v1 requires OCR_PROVIDER=local. "
+            "Cloud OCR providers cannot be enabled with layout_v1."
         )
 
     api_key = (env_source.get("OCRSPACE_API_KEY") or "").strip()
@@ -251,6 +271,7 @@ def load_ocr_config(
 
     config = OCRConfig(
         provider=provider,
+        ocr_pipeline=ocr_pipeline,
         ocrspace_api_key=api_key,
         ocrspace_engine=engine,
         ocrspace_enable_engine3=enable_engine3,

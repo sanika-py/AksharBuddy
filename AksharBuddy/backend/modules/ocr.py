@@ -78,14 +78,14 @@ def _tesseract_language(language):
     return "eng"
 
 
-def _tesseract_detections(image, language, psm=3):
+def _tesseract_detections(image, language, psm=3, timeout=45):
     """Return OCR words with their positions instead of flattening them."""
     data = pytesseract.image_to_data(
         image,
         lang=_tesseract_language(language),
         config=f"--oem 3 --psm {psm}",
         output_type=pytesseract.Output.DICT,
-        timeout=45,
+        timeout=timeout,
     )
 
     detections = []

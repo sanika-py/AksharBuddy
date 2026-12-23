@@ -4,8 +4,13 @@ never need to check for different dict structures.
 """
 
 
-def build_response(source_type: str, extracted_text: str, structured_content=None) -> dict:
-    """Build a successful standard response."""
+def build_response(
+    source_type: str,
+    extracted_text: str,
+    structured_content=None,
+    ocr_metadata=None,
+) -> dict:
+    """Build a successful standard response with optional additive OCR metadata."""
     response = {
         "status": "success",
         "sourceType": source_type,
@@ -15,6 +20,8 @@ def build_response(source_type: str, extracted_text: str, structured_content=Non
     }
     if structured_content is not None:
         response["structuredContent"] = structured_content
+    if ocr_metadata is not None:
+        response["ocrMetadata"] = ocr_metadata
     return response
 
 

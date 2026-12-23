@@ -20,7 +20,7 @@ from .docx_processor import process_docx
 from .response import build_error
 
 
-def route_input(request: Request, language: str = "en") -> dict:
+def route_input(request: Request, language: str = "en", ocr_policy=None) -> dict:
     """
     Inspect the Flask request and call the appropriate processor.
 
@@ -56,13 +56,13 @@ def route_input(request: Request, language: str = "en") -> dict:
     filename = file.filename.lower()
 
     if filename.endswith(".pdf"):
-        return process_pdf(file, language)
+        return process_pdf(file, language, ocr_policy=ocr_policy)
 
     if filename.endswith(".docx"):
         return process_docx(file)
 
     if any(filename.endswith(ext) for ext in IMAGE_EXTS):
-        return process_image(file, language)
+        return process_image(file, language, ocr_policy=ocr_policy)
 
     return build_error(
         "unknown",

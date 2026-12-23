@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0",
+  "description": "Illustrative synthetic-only AksharBuddy Phase 2 benchmark manifest template. Keep dev and heldout splits strictly separated; never tune thresholds on heldout samples.",
+  "samples": [
+    {
+      "sample_id": "en-clean-01",
+      "language": "en",
+      "category": "clean_print",
+      "split": "dev",
+      "synthetic": true,
+      "source_path": "images/en-clean-01.png",
+      "reference_path": "references/en-clean-01.txt",
+      "critical_tokens": ["Mira", "14 March 2026", "12"],
+      "expected_blocks": ["Science Reading Notes", "Mira visited Pune"]
+    },
+    {
+      "sample_id": "hi-clean-01",
+      "language": "hi",
+      "category": "clean_print",
+      "split": "dev",
+      "synthetic": true,
+      "source_path": "images/hi-clean-01.png",
+      "reference_path": "references/hi-clean-01.txt",
+      "critical_tokens": ["12", "4"]
+    },
+    {
+      "sample_id": "mr-table-01",
+      "language": "mr",
+      "category": "table",
+      "split": "heldout",
+      "synthetic": true,
+      "source_path": "images/mr-table-01.png",
+      "reference_path": "references/mr-table-01.txt",
+      "expected_table": {
+        "headers": ["वस्तू", "संख्या", "किंमत", "शेरा"],
+        "rows": [
+          ["पुस्तक", "2", "140", "मराठी"],
+          ["पेन्सिल", "6", "30", ""],
+          ["वही", "4", "160", "मोठी"]
+        ]
+      }
+    },
+    {
+      "sample_id": "blank-01",
+      "language": "en",
+      "category": "blank",
+      "split": "dev",
+      "synthetic": true,
+      "is_blank": true,
+      "source_path": "images/blank-01.png",
+      "reference_path": ""
+    },
+    {
+      "sample_id": "digital-pdf-01",
+      "language": "en",
+      "category": "digital_pdf",
+      "split": "heldout",
+      "synthetic": true,
+      "source_path": "docs/digital-pdf-01.pdf",
+      "reference_path": "references/digital-pdf-01.txt",
+      "notes": "Native PDF regression; must invoke zero cloud OCR calls."
+    }
+  ]
+}

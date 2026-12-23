@@ -211,6 +211,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         const SizedBox(height: 20),
+        BuddyCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Text recognition (OCR)',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Allow cloud OCR (OCR.space)'),
+                subtitle: const Text(
+                  'Off by default (local laptop OCR only). When turned on, photos and scanned pages may be sent by your laptop backend to a third-party service (OCR.space) to read text. Turn off anytime to keep everything local.',
+                ),
+                value: AppSettings.cloudOcrConsent,
+                onChanged: (value) async {
+                  try {
+                    await AppSettings.setCloudOcrConsent(value);
+                    if (mounted) setState(() {});
+                  } catch (_) {
+                    if (mounted) {
+                      setState(
+                        () => _message =
+                            'Could not save the cloud OCR setting. Try again.',
+                      );
+                    }
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 20),
         ExpansionTile(
           initiallyExpanded: true,
           title: const Text('Laptop connection'),

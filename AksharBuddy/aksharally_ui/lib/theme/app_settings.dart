@@ -6,6 +6,7 @@ class AppSettings {
   static int themeMode = 0;
   static String language = 'en';
   static String backendUrl = '';
+  static bool cloudOcrConsent = false;
   static const buildBackendUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: '',
@@ -44,6 +45,17 @@ class AppSettings {
     } on FormatException {
       backendUrl = '';
     }
+    cloudOcrConsent = prefs.getBool('app_cloud_ocr_consent') ?? false;
+  }
+
+  static Future<void> setCloudOcrConsent(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!await prefs.setBool('app_cloud_ocr_consent', value)) {
+      throw StateError(
+        'Could not save the cloud OCR preference. Please try again.',
+      );
+    }
+    cloudOcrConsent = value;
   }
 
   static Future<void> setLanguage(String value) async {

@@ -1,3 +1,57 @@
+class OcrMetadata {
+  final String provider;
+  final String engine;
+  final bool fallbackUsed;
+  final List<String> warnings;
+  final int cloudPages;
+  final int localPages;
+  final int nativePages;
+  final List<int> blankPages;
+  final List<int> failedPageNumbers;
+
+  const OcrMetadata({
+    this.provider = 'local',
+    this.engine = 'tesseract',
+    this.fallbackUsed = false,
+    this.warnings = const [],
+    this.cloudPages = 0,
+    this.localPages = 0,
+    this.nativePages = 0,
+    this.blankPages = const [],
+    this.failedPageNumbers = const [],
+  });
+
+  bool get hasNotice => fallbackUsed || warnings.isNotEmpty;
+
+  factory OcrMetadata.fromJson(Map<String, dynamic> json) {
+    List<int> intList(dynamic raw) {
+      if (raw is! List) return const [];
+      return raw.whereType<num>().map((e) => e.toInt()).toList();
+    }
+
+    List<String> stringList(dynamic raw) {
+      if (raw is! List) return const [];
+      return raw
+          .whereType<String>()
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+    }
+
+    return OcrMetadata(
+      provider: json['provider'] as String? ?? 'local',
+      engine: json['engine'] as String? ?? 'tesseract',
+      fallbackUsed: json['fallbackUsed'] == true,
+      warnings: stringList(json['warnings']),
+      cloudPages: (json['cloudPages'] as num?)?.toInt() ?? 0,
+      localPages: (json['localPages'] as num?)?.toInt() ?? 0,
+      nativePages: (json['nativePages'] as num?)?.toInt() ?? 0,
+      blankPages: intList(json['blankPages']),
+      failedPageNumbers: intList(json['failedPageNumbers']),
+    );
+  }
+}
+
 class FormatResult {
   final String processedText;
   final String profile;
@@ -18,8 +72,12 @@ class FormatResult {
   /// Kept nullable so older backend responses remain fully compatible.
   final Map<String, dynamic>? structuredContent;
 
+  /// Optional non-secret OCR execution metadata (provider, fallback, warnings).
+  /// Kept nullable so older backend responses decode without changes.
+  final OcrMetadata? ocrMetadata;
+
   /// Returns the raw OCR/extracted text if available, otherwise falls back
-  /// to [processedText].  Use this as the input to local model simplification
+  /// to [processedText]. Use this as the input to local model simplification
   /// so the pipeline is OCR → Simplify → Format rather than
   /// OCR → Format → Simplify.
   String get rawText => originalText ?? processedText;
@@ -36,9 +94,11 @@ class FormatResult {
     this.sourceType = 'unknown',
     this.originalText,
     this.structuredContent,
+    this.ocrMetadata,
   });
 
   factory FormatResult.fromJson(Map<String, dynamic> json) {
+    final rawMeta = json['ocrMetadata'];
     return FormatResult(
       processedText: json['processedText'] as String,
       profile: json['profile'] as String,
@@ -53,6 +113,9 @@ class FormatResult {
       structuredContent: json['structuredContent'] is Map
           ? Map<String, dynamic>.from(json['structuredContent'] as Map)
           : null,
+      ocrMetadata: rawMeta is Map
+          ? OcrMetadata.fromJson(Map<String, dynamic>.from(rawMeta))
+          : null,
     );
   }
 
@@ -60,6 +123,8 @@ class FormatResult {
     String? processedText,
     String? originalText,
     Map<String, dynamic>? structuredContent,
+    bool clearStructuredContent = false,
+    OcrMetadata? ocrMetadata,
   }) {
     return FormatResult(
       processedText: processedText ?? this.processedText,
@@ -72,7 +137,10 @@ class FormatResult {
       recommendedFont: recommendedFont,
       sourceType: sourceType,
       originalText: originalText ?? this.originalText,
-      structuredContent: structuredContent ?? this.structuredContent,
+      structuredContent: clearStructuredContent
+          ? null
+          : (structuredContent ?? this.structuredContent),
+      ocrMetadata: ocrMetadata ?? this.ocrMetadata,
     );
   }
 }

@@ -1,2 +1,6 @@
 AksharBuddy.apk
 AksharBuddy/backend/models/aksharbuddy-indicbart/model.safetensors
+AksharBuddy/backend/models/aksharbuddy-indicbart-v2/
+AksharBuddy/backend/models/**/*.safetensors
+AksharBuddy/backend/models/**/*.bin
+AksharBuddy/backend/models/**/*.zip

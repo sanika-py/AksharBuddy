@@ -115,5 +115,10 @@ backend/firebase_key.json
 venv/
 # Environment variables
 .env
+.env.local
+# Local OCR quota / runtime storage
+*.db
+*.sqlite
+*.sqlite3
 # Python
 __pycache__/

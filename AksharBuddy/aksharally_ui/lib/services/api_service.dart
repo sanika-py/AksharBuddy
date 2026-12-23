@@ -5,8 +5,15 @@ import 'package:http/http.dart' as http;
 import '../models/format_result.dart';
 import '../theme/app_settings.dart';
 
+class ApiCancellationToken {
+  bool _cancelled = false;
+  bool get isCancelled => _cancelled;
+  void cancel() => _cancelled = true;
+}
+
 class ApiService {
   static final Map<String, Future<FormatResult>> _imageRequests = {};
+  static final Map<String, Future<Map<String, dynamic>>> _simplifyRequests = {};
 
   static String get baseUrl {
     final url = AppSettings.effectiveBackendUrl;
@@ -73,21 +80,39 @@ class ApiService {
     String profile = 'moderate',
     void Function(String stage)? onProgress,
     String? language,
+    bool? cloudConsent,
+    String mode = 'standard',
+    ApiCancellationToken? cancelToken,
   }) async {
     final server = baseUrl;
     final lang = language ?? AppSettings.language;
-    // Only identical requests share work. Changing server/language takes effect immediately.
-    final key = jsonEncode([server, file.path, profile, lang]);
+    final consent = cloudConsent ?? AppSettings.cloudOcrConsent;
+    // Only identical requests share work. Changing server/language/consent takes effect immediately.
+    final key = jsonEncode([server, file.path, profile, lang, consent, mode]);
     final active = _imageRequests[key];
-    if (active != null) return active;
+    if (active != null && cancelToken == null) return active;
     final future = _network(() async {
+      if (cancelToken?.isCancelled ?? false) {
+        throw Exception('Reading cancelled.');
+      }
       final request = http.MultipartRequest(
         'POST',
         Uri.parse('$server/api/extraction-jobs'),
       );
-      request.fields.addAll({'language': lang, 'profile': profile});
+      final fields = <String, String>{'language': lang, 'profile': profile};
+      if (consent) {
+        fields['cloudConsent'] = 'true';
+        if (mode != 'standard') {
+          fields['mode'] = mode;
+        }
+      }
+      request.fields.addAll(fields);
       request.files.add(await http.MultipartFile.fromPath('file', file.path));
-      onProgress?.call('Sending file to laptop');
+      onProgress?.call(
+        consent
+            ? 'Sending file to laptop (cloud OCR allowed)'
+            : 'Sending file to laptop (local offline OCR)',
+      );
       final response = await request
           .send()
           .then(http.Response.fromStream)
@@ -97,6 +122,9 @@ class ApiService {
       try {
         while (DateTime.now().difference(started) <
             const Duration(minutes: 15)) {
+          if (cancelToken?.isCancelled ?? false) {
+            throw Exception('Reading cancelled.');
+          }
           final poll = await http
               .get(Uri.parse('$server/api/extraction-jobs/$jobId'))
               .timeout(const Duration(seconds: 15));
@@ -108,6 +136,9 @@ class ApiService {
                 : stage,
           );
           if (job['state'] == 'complete') {
+            if (cancelToken?.isCancelled ?? false) {
+              throw Exception('Reading cancelled.');
+            }
             return FormatResult.fromJson(job['result'] as Map<String, dynamic>);
           }
           if (job['state'] == 'failed' || job['state'] == 'cancelled') {
@@ -148,26 +179,39 @@ class ApiService {
     String text,
     String? language, [
     Map<String, dynamic>? structure,
-  ]) => _network(() async {
-    final response = await http
-        .post(
-          Uri.parse('$baseUrl/api/simplify-text'),
-          headers: {'Content-Type': 'application/json; charset=utf-8'},
-          body: jsonEncode({
-            'text': text,
-            'language': language ?? AppSettings.language,
-            'structured_content': ?structure,
-          }),
-        )
-        .timeout(const Duration(seconds: 180));
-    final data = _decode(response);
-    if (data['status'] != 'success' || data['simplifiedText'] is! String) {
-      throw Exception(
-        'The server returned an unexpected simplification response.',
-      );
+  ]) async {
+    final server = baseUrl;
+    final lang = language ?? AppSettings.language;
+    final key = jsonEncode([server, text, lang, structure]);
+    final active = _simplifyRequests[key];
+    if (active != null) return active;
+    final future = _network(() async {
+      final response = await http
+          .post(
+            Uri.parse('$server/api/simplify-text'),
+            headers: {'Content-Type': 'application/json; charset=utf-8'},
+            body: jsonEncode({
+              'text': text,
+              'language': lang,
+              'structured_content': ?structure,
+            }),
+          )
+          .timeout(const Duration(seconds: 180));
+      final data = _decode(response);
+      if (data['status'] != 'success' || data['simplifiedText'] is! String) {
+        throw Exception(
+          'The server returned an unexpected simplification response.',
+        );
+      }
+      return data;
+    });
+    _simplifyRequests[key] = future;
+    try {
+      return await future;
+    } finally {
+      _simplifyRequests.remove(key);
     }
-    return data;
-  });
+  }
 
   static Future<String> simplifyText(String text, {String? language}) async =>
       (await _simplify(text, language))['simplifiedText'] as String;

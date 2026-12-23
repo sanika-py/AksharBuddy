@@ -1,5 +1,8 @@
 import os
 from dotenv import load_dotenv
+
+load_dotenv()
+
 from flask import Flask, redirect, g, request
 import time
 import logging
@@ -15,8 +18,6 @@ from routes.pipeline_routes import pipeline_bp
 from routes.input_routes import input_bp
 from routes.format_routes import format_bp
 from routes.simplify_text_routes import simplify_text_bp
-
-load_dotenv()
 
 app = Flask(__name__)
 CORS(app)
@@ -122,7 +123,16 @@ def health():
               type: string
               example: Backend running successfully
     """
-    return {"status": "ok", "service": "aksharbuddy", "version": "lan-repair-1", "offline": True}
+    from ocr_providers.config import load_ocr_config
+
+    ocr_info = load_ocr_config(strict_cloud_key=False).to_public_dict()
+    return {
+        "status": "ok",
+        "service": "aksharbuddy",
+        "version": "lan-repair-1",
+        "offline": True,
+        "ocr": ocr_info,
+    }
 
 
 @app.route("/")

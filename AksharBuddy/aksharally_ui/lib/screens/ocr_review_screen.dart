@@ -1,11 +1,18 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../models/format_result.dart';
 
 /// Review is required before any extracted words reach simplification or speech.
 class OcrReviewScreen extends StatefulWidget {
   final String text;
   final File source;
-  const OcrReviewScreen({super.key, required this.text, required this.source});
+  final OcrMetadata? ocrMetadata;
+  const OcrReviewScreen({
+    super.key,
+    required this.text,
+    required this.source,
+    this.ocrMetadata,
+  });
   @override
   State<OcrReviewScreen> createState() => _OcrReviewScreenState();
 }
@@ -21,12 +28,45 @@ class _OcrReviewScreenState extends State<OcrReviewScreen> {
     super.dispose();
   }
 
+  Widget _buildNoticeBanner(BuildContext context, OcrMetadata meta) {
+    final messages = <String>[
+      ...meta.warnings,
+      if (meta.warnings.isEmpty && meta.fallbackUsed)
+        'Cloud OCR was unavailable; read locally on your laptop instead.',
+    ];
+    if (messages.isEmpty) return const SizedBox.shrink();
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Semantics(
+        liveRegion: true,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.info_outline, color: scheme.primary),
+              const SizedBox(width: 12),
+              Expanded(child: Text(messages.join('\n'))),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final image = RegExp(
       r'\.(png|jpe?g|webp)$',
       caseSensitive: false,
     ).hasMatch(widget.source.path);
+    final meta = widget.ocrMetadata;
     return Scaffold(
       appBar: AppBar(title: const Text('Check your text')),
       body: SafeArea(
@@ -37,6 +77,8 @@ class _OcrReviewScreenState extends State<OcrReviewScreen> {
               'Check names, numbers and sentence order. Correct any mistakes before reading or simplifying.',
             ),
             const SizedBox(height: 16),
+            if (meta != null && meta.hasNotice)
+              _buildNoticeBanner(context, meta),
             if (image)
               ExpansionTile(
                 title: const Text('View source image'),

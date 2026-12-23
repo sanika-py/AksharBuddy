@@ -81,7 +81,7 @@ class BuddyCard extends StatelessWidget {
         color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .10),
       ),
     ),
-    child: child,
+    child: Material(type: MaterialType.transparency, child: child),
   );
 }
 

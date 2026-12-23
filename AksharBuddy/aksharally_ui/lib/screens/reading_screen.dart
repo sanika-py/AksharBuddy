@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 
+import '../models/format_result.dart';
 import '../widgets/buddy_brand.dart';
 import '../services/api_service.dart';
 import '../theme/app_settings.dart';
@@ -49,6 +50,8 @@ class _ReadingScreenState extends State<ReadingScreen> {
   bool _isLoading = false;
   String _stage = 'Preparing text';
   String? _error;
+  ApiCancellationToken? _cancelToken;
+  int _requestSequence = 0;
 
   // ── Lifecycle ───────────────────────────────────────────────────────────────
 
@@ -119,6 +122,8 @@ class _ReadingScreenState extends State<ReadingScreen> {
 
   @override
   void dispose() {
+    _requestSequence++;
+    _cancelToken?.cancel();
     _textController.dispose();
     super.dispose();
   }
@@ -182,6 +187,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
   // ── Continue action ─────────────────────────────────────────────────────────
 
   Future<void> _onContinue() async {
+    if (_isLoading) return;
     if (_tab == ReadingTab.type && _textController.text.trim().isEmpty) {
       setState(() => _error = 'Please enter some text before continuing.');
       return;
@@ -195,15 +201,16 @@ class _ReadingScreenState extends State<ReadingScreen> {
       return;
     }
 
+    final seq = ++_requestSequence;
     setState(() {
       _isLoading = true;
       _error = null;
     });
 
     try {
-      await _runPipelineAndNavigate();
+      await _runPipelineAndNavigate(seq);
     } catch (e) {
-      if (mounted) {
+      if (mounted && seq == _requestSequence) {
         setState(() {
           _isLoading = false;
           _error = e.toString().replaceFirst('Exception: ', '');
@@ -217,7 +224,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
   ///
   /// Language and profile are passed EXPLICITLY to every API call.
   /// AppSettings is never mutated here.
-  Future<void> _runPipelineAndNavigate() async {
+  Future<void> _runPipelineAndNavigate(int seq) async {
     String original;
     if (_tab == ReadingTab.type) {
       original = _textController.text.trim();
@@ -226,19 +233,34 @@ class _ReadingScreenState extends State<ReadingScreen> {
       if (!await file.exists() || await file.length() == 0) {
         throw Exception('Choose the image or document again.');
       }
-      final result = await ApiService.processImage(
-        file,
-        language: _language,
-        profile: _profile,
-        onProgress: (stage) {
-          if (mounted) setState(() => _stage = stage);
-        },
-      );
+      final token = ApiCancellationToken();
+      _cancelToken = token;
+      final FormatResult result;
+      try {
+        result = await ApiService.processImage(
+          file,
+          language: _language,
+          profile: _profile,
+          cloudConsent: AppSettings.cloudOcrConsent,
+          cancelToken: token,
+          onProgress: (stage) {
+            if (mounted) setState(() => _stage = stage);
+          },
+        );
+      } finally {
+        if (identical(_cancelToken, token)) {
+          _cancelToken = null;
+        }
+      }
       if (!mounted) return;
       final reviewed = await Navigator.push<String>(
         context,
         MaterialPageRoute(
-          builder: (_) => OcrReviewScreen(text: result.rawText, source: file),
+          builder: (_) => OcrReviewScreen(
+            text: result.rawText,
+            source: file,
+            ocrMetadata: result.ocrMetadata,
+          ),
         ),
       );
       if (!mounted) return;
@@ -259,6 +281,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
     final display = _mode == _ProcessMode.simplifyFormat
         ? await ApiService.simplifyText(original, language: _language)
         : original;
+    if (!mounted || seq != _requestSequence) return;
     _push(
       OutputScreen(
         language: _language,
@@ -383,6 +406,34 @@ class _ReadingScreenState extends State<ReadingScreen> {
                           label: const Text('Remove file'),
                         ),
                       ],
+                      if (_tab != ReadingTab.type) ...[
+                        const SizedBox(height: 12),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Use cloud OCR if available'),
+                          subtitle: Text(
+                            AppSettings.cloudOcrConsent
+                                ? 'Cloud OCR enabled: scanned pages may be sent by your laptop to OCR.space.'
+                                : 'Local laptop OCR only. Turn on only if you allow sending this image to OCR.space.',
+                          ),
+                          value: AppSettings.cloudOcrConsent,
+                          onChanged: _isLoading
+                              ? null
+                              : (value) async {
+                                  try {
+                                    await AppSettings.setCloudOcrConsent(value);
+                                    if (mounted) setState(() {});
+                                  } catch (_) {
+                                    if (mounted) {
+                                      setState(
+                                        () => _error =
+                                            'Could not save cloud OCR preference.',
+                                      );
+                                    }
+                                  }
+                                },
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -475,6 +526,17 @@ class _ReadingScreenState extends State<ReadingScreen> {
                   ),
                   label: Text(_isLoading ? _stage : 'Open my reading'),
                 ),
+                if (_isLoading && _cancelToken != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: TextButton(
+                      onPressed: () {
+                        _cancelToken?.cancel();
+                        setState(() => _stage = 'Cancelling reading');
+                      },
+                      child: const Text('Cancel'),
+                    ),
+                  ),
                 if (_isLoading && _mode == _ProcessMode.simplifyFormat)
                   const Padding(
                     padding: EdgeInsets.only(top: 12),

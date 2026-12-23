@@ -74,7 +74,7 @@ class PipelineSwitchConfigTests(unittest.TestCase):
             "text": "Hello world",
             "detections": [
                 {
-                    "text": "Hello",
+                    "text": "Hello world",
                     "left": 10,
                     "top": 20,
                     "width": 50,
@@ -89,7 +89,10 @@ class PipelineSwitchConfigTests(unittest.TestCase):
         router = HybridOCRRouter(cfg, cloud_provider=_FailCloudProvider())
         self.assertIsNone(router.cloud_provider)
 
-        with patch("modules.ocr.extract_document", return_value=sample), patch.object(
+        with patch("modules.ocr.extract_document", return_value=sample), patch(
+            "document_intelligence.pipeline.verify_tesseract_language_pack"
+        ), patch("document_intelligence.pipeline.recognize_with_selective_retries",
+                 return_value=MagicMock(detections=sample["detections"])), patch.object(
             socket, "create_connection", side_effect=AssertionError("Network denied")
         ):
             result = router.extract_document(
@@ -175,7 +178,10 @@ class WordRecordAndParityTests(unittest.TestCase):
         legacy_provider = LocalOCRProvider(pipeline="legacy")
         v1_provider = LocalOCRProvider(pipeline="layout_v1")
 
-        with patch("modules.ocr.extract_document", return_value=sample), patch.object(
+        with patch("modules.ocr.extract_document", return_value=sample), patch(
+            "document_intelligence.pipeline.verify_tesseract_language_pack"
+        ), patch("document_intelligence.pipeline.recognize_with_selective_retries",
+                 return_value=MagicMock(detections=sample["detections"])), patch.object(
             socket, "create_connection", side_effect=AssertionError("Network denied")
         ):
             r_legacy = legacy_provider.extract_document(io.BytesIO(_make_png_bytes()), "en")

@@ -130,8 +130,23 @@ def simplify_text():
             else:
                 simplified = local_simplify(text, language)
         else:
-            structure = process_structured_content(structure, language)
+            outcomes = []
+            structure = process_structured_content(structure, language, outcomes=outcomes)
             simplified = render_structure(structure)
+            accepted = sum(r.segments_accepted for r in outcomes)
+            fallback = sum(r.segments_fallback for r in outcomes)
+            scores = [r.semantic_similarity for r in outcomes if r.semantic_similarity is not None]
+            result_obj = SimplificationResult(
+                original_text=text, simplified_text=simplified, language=language,
+                status=("partial" if fallback else "accepted") if accepted else "fallback",
+                changed=any(r.changed for r in outcomes),
+                semantic_similarity=min(scores, default=None),
+                numbers_preserved=all(r.numbers_preserved for r in outcomes),
+                segments_total=accepted + fallback, segments_accepted=accepted,
+                segments_fallback=fallback,
+                fallback_reasons=sorted({reason for r in outcomes for reason in r.fallback_reasons})
+                if outcomes else ["no_eligible_prose"],
+            )
     except ValueError as exc:
         msg = str(exc)
         code = 413 if "exceeds the maximum limit" in msg.lower() else 422
@@ -152,7 +167,7 @@ def simplify_text():
             "error": "Simplification is unavailable. Please try again later.",
         }), 503
 
-    changed = " ".join(text.split()) != " ".join(simplified.split())
+    changed = result_obj.changed if result_obj else " ".join(text.split()) != " ".join(simplified.split())
     validation_status = (
         result_obj.status
         if result_obj is not None

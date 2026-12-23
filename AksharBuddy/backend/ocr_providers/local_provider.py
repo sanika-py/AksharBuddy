@@ -45,7 +45,9 @@ class LocalOCRProvider(OCRProvider):
             if self.pipeline == "layout_v1":
                 from document_intelligence.pipeline import extract_document_layout_v1
 
-                raw = extract_document_layout_v1(image_input, language=language)
+                raw = extract_document_layout_v1(
+                    image_input, language=language, deadline_monotonic=options.get("deadline_monotonic")
+                )
             else:
                 raw = legacy_ocr.extract_document(image_input, language=language)
         except OCRCancelledError:

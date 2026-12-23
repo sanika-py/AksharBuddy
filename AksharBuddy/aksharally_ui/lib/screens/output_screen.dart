@@ -45,6 +45,7 @@ class OutputScreen extends StatefulWidget {
   /// Already-processed / already-saved text — from ReadingScreen (typed
   /// text, or OCR+local model result) or from LibraryScreen (saved content).
   final String? displayText;
+  final Map<String, dynamic>? displayStructure;
   final String? originalText;
   final String? readingId;
   final String? language;
@@ -60,6 +61,7 @@ class OutputScreen extends StatefulWidget {
     this.initialText,
     this.initialFormatResult,
     this.displayText,
+    this.displayStructure,
     this.originalText,
     this.readingId,
     this.language,
@@ -466,8 +468,9 @@ class _OutputScreenState extends State<OutputScreen>
 
   // ── reading card — the formatted/simplified content ───────────────────────
   Widget _readingCard() {
-    final structuredBlocks =
-        _formatResult?.structuredContent?['blocks'] as List?;
+    final structure = _formatResult?.structuredContent ??
+        (_originalSelected ? null : widget.displayStructure);
+    final structuredBlocks = structure?['blocks'] as List?;
     final hasStructuredLayout =
         structuredBlocks?.any(
           (block) => block is Map && block['type'] != 'paragraph',
@@ -499,7 +502,7 @@ class _OutputScreenState extends State<OutputScreen>
           children: [
             if (hasStructuredLayout)
               StructuredContentView(
-                content: _formatResult!.structuredContent!,
+                content: structure!,
                 onWordTap: (word) {
                   stopReading();
                   showWordHelp(

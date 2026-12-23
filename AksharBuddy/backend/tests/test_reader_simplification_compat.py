@@ -168,7 +168,14 @@ class ReaderAndSimplificationCompatTests(unittest.TestCase):
                 return "The experiment gave different results."
             return text
 
-        with patch("modules.local_model.process_text", side_effect=stub_simplify):
+        from services.text_simplifier import SimplificationResult
+
+        def detailed(text, language):
+            output = stub_simplify(text, language)
+            return SimplificationResult(text, output, language, "accepted", True, .96, True,
+                                        segments_total=1, segments_accepted=1)
+
+        with patch("modules.local_model.process_text_detailed", side_effect=detailed):
             resp = self.client.post(
                 "/api/simplify-text",
                 json={

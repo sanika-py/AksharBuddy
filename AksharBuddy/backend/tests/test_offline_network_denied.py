@@ -90,7 +90,9 @@ class NetworkDeniedOfflineOCRTests(unittest.TestCase):
 
             with patch.object(socket, "create_connection", side_effect=_deny_nonlocal_connect), \
                  patch.dict("sys.modules", {"torch": MagicMock(), "easyocr": fake_easyocr}), \
-                 patch("modules.ocr.extract_document", return_value=sample_raw):
+                 patch("document_intelligence.pipeline.verify_tesseract_language_pack"), \
+                 patch("document_intelligence.pipeline.recognize_with_selective_retries",
+                       return_value=MagicMock(detections=sample_raw["detections"])):
                 # Optional weights absent -> cleanly skipped with download_enabled=False
                 self.assertIsNone(legacy_ocr._get_reader())
                 fake_easyocr.Reader.assert_called_once_with(

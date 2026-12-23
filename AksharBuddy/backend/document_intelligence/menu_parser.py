@@ -14,7 +14,7 @@ import unicodedata
 from typing import Any, Mapping, Sequence
 
 
-_CURRENCY_PREFIX_ONLY = frozenset({"₹", "rs", "rs.", "inr", "रुपये", "रु", "रु."})
+_CURRENCY_PREFIX_ONLY = frozenset({"$", "₹", "rs", "rs.", "inr", "रुपये", "रु", "रु."})
 _CURRENCY_SUFFIX_ONLY = frozenset({"रुपये", "रु", "रु.", "rs", "rs.", "inr", "/-"})
 _UNIT_FOLLOWERS = frozenset({
     "ml", "l", "ltr", "litre", "litres", "liter", "liters",
@@ -31,7 +31,7 @@ _SIZE_HEADER_WORDS = frozenset({
 })
 
 _PREFIXED_PRICE_RE = re.compile(
-    r"^(?:₹|rs\.?|inr)\s*[0-9][0-9,]*(?:\.[0-9]+)?(?:/-)?$",
+    r"^(?:\$|₹|rs\.?|inr)\s*[0-9][0-9,]*(?:\.[0-9]+)?(?:/-)?$",
     re.IGNORECASE,
 )
 _SUFFIXED_PRICE_RE = re.compile(
@@ -413,6 +413,13 @@ def _parse_single_panel(
         for row in rows
     ]
 
+    # If a column overwhelmingly uses cents, a missing decimal changes
+    # magnitude by 100x. Preserve the OCR token for review, never infer a price.
+    decimal_prices = [p for p in row_prices if p and re.fullmatch(r"\$\d+\.\d{2}", p["text"])]
+    if len(decimal_prices) >= 3:
+        for index, price in enumerate(row_prices):
+            if price and re.fullmatch(r"\$\d{3,}", price["text"]):
+                row_prices[index] = None
     priced_count = sum(1 for p in row_prices if p is not None)
     explicit_count = sum(1 for p in row_prices if p is not None and p["explicit"])
     if priced_count == 0:

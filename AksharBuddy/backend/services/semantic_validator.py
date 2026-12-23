@@ -88,7 +88,7 @@ class ValidationResult:
 
 
 def _normalize_digits_and_case(text: str) -> str:
-    nfkc = unicodedata.normalize("NFKC", text)
+    nfkc = unicodedata.normalize("NFKC", text).replace("’", "'").replace("‘", "'")
     return "".join(
         str(unicodedata.digit(ch)) if ch.isdecimal() else ch for ch in nfkc
     ).casefold()

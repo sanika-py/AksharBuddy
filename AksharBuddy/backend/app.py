@@ -132,6 +132,7 @@ def health():
         "version": "lan-repair-1",
         "offline": True,
         "ocr": ocr_info,
+        "ocrRevision": "region-retry-2",
     }
 
 

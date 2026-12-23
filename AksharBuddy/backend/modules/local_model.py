@@ -89,18 +89,50 @@ def process_text(text: str, language: str = "en") -> str:
     return process_text_detailed(text, language=language).simplified_text
 
 
-def process_structured_content(structure, language: str = "en"):
-    """Simplify prose blocks while preserving tables and document layout."""
+def _paragraphs(lines):
+    """Join soft OCR wraps only within a single text region."""
+    paragraphs = []
+    boundary = True
+    for line in lines:
+        line = line.strip()
+        if not line:
+            boundary = True
+            continue
+        isolated = bool(re.search(r"(?i)https?://|www\.|[|₹$]|^[-•*]|^\d+[.)]\s", line))
+        if boundary or isolated:
+            paragraphs.append(line)
+        else:
+            paragraphs[-1] += " " + line
+        boundary = isolated or line.endswith((".", "!", "?", "।", "॥", ":"))
+    return paragraphs
+
+
+def process_structured_content(structure, language: str = "en", *, outcomes=None):
+    """Simplify prose within block boundaries; never rewrite labels or cells."""
     candidate = copy.deepcopy(structure)
+
+    def simplify_lines(lines):
+        result = []
+        for paragraph in _paragraphs(lines):
+            if re.search(r"(?i)https?://|www\.|[|₹$]", paragraph):
+                result.append(paragraph)
+                continue
+            detail = process_text_detailed(paragraph, language)
+            if outcomes is not None:
+                outcomes.append(detail)
+            result.append(detail.simplified_text)
+        return result
+
     for block in candidate.get("blocks", []):
-        if block.get("type") == "paragraph":
-            block["text"] = process_text(block.get("text", ""), language)
-        elif block.get("type") == "section":
-            block["lines"] = [
-                process_text(line, language) for line in block.get("lines", [])
-            ]
-        elif block.get("type") == "menu_section":
+        kind = block.get("type")
+        if kind == "paragraph":
+            block["text"] = "\n".join(simplify_lines(block.get("text", "").splitlines()))
+        elif kind == "section":
+            block["lines"] = simplify_lines(block.get("lines", []))
+        elif kind == "columns":
+            block["columns"] = [simplify_lines(column) for column in block["columns"]]
+        elif kind == "menu_section":
             for item in block.get("items", []):
                 if item.get("description"):
-                    item["description"] = process_text(item["description"], language)
+                    item["description"] = "\n".join(simplify_lines(item["description"].splitlines()))
     return candidate

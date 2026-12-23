@@ -117,11 +117,13 @@ class HybridOCRRouter:
         image_input: Any,
         language: str,
         *,
+        deadline_monotonic: float | None = None,
         fallback_used: bool = False,
         warnings: list[str] | None = None,
     ) -> OCRResult:
         _report_or_cancel("Reading locally on laptop")
-        result = self.local_provider.extract_document(image_input, language=language)
+        options = {"deadline_monotonic": deadline_monotonic} if self.config.ocr_pipeline == "layout_v1" else {}
+        result = self.local_provider.extract_document(image_input, language=language, **options)
         _report_or_cancel("Local OCR complete")
         merged_warnings = list(warnings or []) + list(result.warnings)
         return OCRResult(
@@ -152,7 +154,7 @@ class HybridOCRRouter:
             or not req.cloud_consent
             or self.config.provider != "ocrspace"
         ):
-            return self._run_local(image_input, language, fallback_used=False)
+            return self._run_local(image_input, language, deadline_monotonic=req.deadline_monotonic)
 
         fallback_warnings: list[str] = []
 

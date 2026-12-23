@@ -1,4 +1,4 @@
-name: AksharBuddy OCR CI (Mocked)
+name: AksharBuddy OCR CI
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   backend-tests:
-    name: Backend Unit & Integration Tests (Mocked OCR)
+    name: Backend tests and live OCR
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -26,6 +26,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+
+      - name: Install real OCR test dependencies
+        run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng fonts-dejavu-core
 
       - name: Install backend dependencies
         run: |
@@ -45,7 +48,7 @@ jobs:
             exit 1
           fi
 
-      - name: Run mocked backend regression & OCR test suite
+      - name: Run backend regression and OCR test suite
         run: python -m unittest discover -s tests -v
 
       - name: Run deterministic offline layout_v1 benchmark gate

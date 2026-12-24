@@ -10,7 +10,7 @@ from __future__ import annotations
 import statistics
 from typing import Any, Mapping, Sequence
 
-from .menu_parser import cluster_rows, parse_menu_layout_v1
+from .menu_parser import cluster_rows, parse_menu_layout_v1, find_price_spans
 from .ruled_table import reconstruct_ruled_table_v1
 from .word_record import WordRecord, from_detections
 
@@ -53,8 +53,9 @@ def _extract_borderless_table_span(
         for w in header_words
         if any(kw in str(w["text"]).lower() for kw in _TABLE_HEADER_KEYWORDS)
     )
-    if keyword_hits < 2:
-        return None
+    # Unfamiliar header vocabulary is common on schedules. Require
+    # multiple full rows sharing three or more left-aligned anchors.
+    geometric = keyword_hits < 2
 
     # Group tightly adjacent header words into column headers.
     header_cols: list[list[Mapping[str, Any]]] = []
@@ -72,6 +73,20 @@ def _extract_borderless_table_span(
 
     if len(header_cols) < 2:
         return None
+
+    if geometric:
+        if len(header_cols) < 3:
+            return None
+        starts = [col[0]["left"] for col in header_cols]
+        matching = 0
+        for row in rows[start_idx+1:start_idx+4]:
+            if sum(p["explicit"] for p in find_price_spans(row["words"])) >= 2:
+                return None
+            if all(any(abs(w["left"]-x) <= typical_height for w in row["words"])
+                   for x in starts) and any(c.isdigit() for c in row["text"]):
+                matching += 1
+        if matching < 2:
+            return None
 
     anchors = [
         (min(int(w["left"]) for w in col) + max(int(w["left"]) + int(w["width"]) for w in col)) / 2.0

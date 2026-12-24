@@ -22,6 +22,7 @@ import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
 
+from services.lexical_fallback import alternatives
 from services.semantic_validator import (
     DEFAULT_SEMANTIC_MODEL,
     DEFAULT_SIMILARITY_THRESHOLD,
@@ -563,6 +564,24 @@ class TextSimplifierService:
                             check = validator.validate(seg_text, alternative, language, truncated=cut)
                             if check.accepted:
                                 candidate, val = alternative, check
+                                break
+                            if check.reason == "semantic_validator_unavailable":
+                                val = check
+                                break
+
+                    # Discard unsafe generation completely. Only edit the
+                    # original, never a rejected candidate or a damaged scan.
+                    if not val.accepted and val.reason in {
+                        "unchanged", "below_similarity_threshold",
+                        "negation_or_obligation_changed", "opposite_meaning",
+                    }:
+                        for alternative in alternatives(seg_text, language):
+                            if time.perf_counter() > deadline:
+                                raise InferenceTimeoutError("Simplification timed out during validation.")
+                            check = validator.validate(seg_text, alternative, language, truncated=False)
+                            if check.accepted:
+                                candidate, val = alternative, check
+                                logger.info("Accepted validated lexical fallback lang=%s", language)
                                 break
                             if check.reason == "semantic_validator_unavailable":
                                 val = check

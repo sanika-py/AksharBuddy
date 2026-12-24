@@ -100,6 +100,20 @@ def _make_mocked_service(
 
 
 class DeterministicChecksTests(unittest.TestCase):
+    def test_opposite_status_and_smart_apostrophe(self):
+        validator = SemanticValidator(threshold=0.97)
+        verdict = validator.validate("The library is operational.", "The library is closed.", "en")
+        self.assertEqual(verdict.reason, "opposite_meaning")
+        self.assertTrue(negation_or_obligation_changed("Don’t run.", "Run.", "en"))
+
+    def test_controlled_alternatives_require_validation(self):
+        source = "Students obtain permission in order to enter."
+        service = _make_mocked_service(lambda t, l: (t, False), lambda a, b: .99)
+        self.assertEqual(service.simplify(source, "en").simplified_text,
+                         "Students get permission to enter.")
+        service = _make_mocked_service(lambda t, l: (t, False), lambda a, b: .50)
+        self.assertEqual(service.simplify(source, "en").simplified_text, source)
+
     def test_numbers_dates_currency_percentages_and_devanagari_digits(self):
         self.assertTrue(
             numbers_are_preserved(

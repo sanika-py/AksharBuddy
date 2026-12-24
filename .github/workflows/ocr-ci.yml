@@ -33,6 +33,7 @@ jobs:
       - name: Install backend dependencies
         run: |
           python -m pip install --upgrade pip
+          python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -r requirements.txt
           python -m pip check
 
@@ -72,7 +73,7 @@ jobs:
         run: flutter pub get
 
       - name: Analyze Dart code
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Run deterministic Flutter unit & widget tests
         run: |

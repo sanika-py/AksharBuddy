@@ -56,7 +56,7 @@ def detect_local_grids(gray: np.ndarray) -> list[dict[str, Any]]:
     binary = cv2.threshold(gray, 200, 255, cv2.THRESH_BINARY_INV)[1]
     h_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (max(20, w // 25), 1))
     v_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(20, h // 20)))
-    horizontal = cv2.morphologyEx(binary, cv2.MORPH_OPEN, h_kernel)
+    horizontal = cv2.morphologyEx(cv2.threshold(gray, 210, 255, cv2.THRESH_BINARY_INV)[1], cv2.MORPH_OPEN, h_kernel)
     vertical = cv2.morphologyEx(binary, cv2.MORPH_OPEN, v_kernel)
 
     combined = cv2.bitwise_or(horizontal, vertical)
@@ -337,23 +337,11 @@ def reconstruct_ruled_table_v1(
         if above_text:
             blocks.append({"type": "paragraph", "text": above_text})
 
-    # Convert cell rows to strings; extract leading full-width merged title row if present.
     rectangular_rows: list[list[str]] = []
-    for r_idx, row_cells in enumerate(cell_rows):
-        if len(row_cells) == 1 and row_cells[0].col_span == num_cols and r_idx == 0:
-            title_text = _format_cell_words(cell_words.get((r_idx, 0), []))
-            if title_text:
-                blocks.append({"type": "paragraph", "text": title_text})
-            continue
 
-        row_values = [""] * num_cols
-        for cell in row_cells:
-            row_values[cell.col] = _format_cell_words(
-                cell_words.get((cell.row, cell.col), [])
-            )
-        rectangular_rows.append(row_values)
-
-    if rectangular_rows:
+    def flush_rows():
+        if not rectangular_rows:
+            return
         # Never fabricate headers or silently drop row 0 if grid is headerless data.
         if _looks_like_data_row(rectangular_rows[0]):
             flat_lines = [" | ".join(row) for row in rectangular_rows]
@@ -371,6 +359,21 @@ def reconstruct_ruled_table_v1(
                     "headerText": " ".join(headers).lower(),
                 }
             )
+
+        rectangular_rows.clear()
+
+    for r_idx, row_cells in enumerate(cell_rows):
+        if len(row_cells) == 1 and row_cells[0].col_span == num_cols:
+            title = _format_cell_words(cell_words.get((r_idx, 0), []))
+            if title:
+                flush_rows()
+                blocks.append({"type": "paragraph", "text": title})
+                continue
+        values = [""] * num_cols
+        for cell in row_cells:
+            values[cell.col] = _format_cell_words(cell_words.get((cell.row, cell.col), []))
+        rectangular_rows.append(values)
+    flush_rows()
 
     if below_words:
         below_text = "\n".join(r["text"] for r in cluster_rows(below_words) if r["text"]).strip()

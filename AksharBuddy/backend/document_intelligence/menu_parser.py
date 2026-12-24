@@ -59,6 +59,18 @@ def _join_words(words: Sequence[Mapping[str, Any]]) -> str:
     ).strip()
 
 
+def clean_item_name(words):
+    """Remove trailing leaders only on a confirmed price row."""
+    label = _join_words(words)
+    label = re.sub(r"(?:[.·…_]{2,}|\s+[.·…_])\s*$", "", label)
+    # Discard a stray token only with confidence or repetition evidence.
+    tail = max(words, key=lambda w: w["left"]) if words else {}
+    if tail.get("confidence", 100) < 40:
+        label = re.sub(r"[.·…_]{3,}\s+\w{1,3}$", "", label)
+        label = re.sub(r"\s+\.?\s*\b[a-z]*([a-z])\1{2,}[a-z]*$", "", label, flags=re.I)
+    return label.strip() or _join_words(words)
+
+
 def _median_height(detections: Sequence[Mapping[str, Any]]) -> float:
     heights = [max(1, int(w.get("height", 1))) for w in detections]
     return float(statistics.median(heights)) if heights else 20.0
@@ -250,6 +262,8 @@ def _is_menu_heading(
     words = row["words"]
     if len(words) > 6 or len(row["text"]) > 60:
         return False
+    if all(isinstance(w.get("lineKey"), tuple) and w["lineKey"][:1] == ("section",) for w in words):
+        return True
     if _is_latin_uppercase_heading(row["text"]):
         return True
     # Non-cased scripts (Hindi / Marathi Devanagari): heading if larger font or
@@ -459,7 +473,7 @@ def _parse_single_panel(
                 w for k, w in enumerate(row["words"]) if k not in price["indices"]
             ]
             item = {
-                "name": _join_words(name_words),
+                "name": clean_item_name(name_words),
                 "description": "",
                 "price": price["text"],
             }

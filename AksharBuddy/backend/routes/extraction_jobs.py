@@ -12,6 +12,7 @@ from werkzeug.datastructures import FileStorage
 
 from input_processing.dyslexia_formatter import format_text
 from input_processing.input_router import route_input
+from input_processing import image_processor, pdf_processor, docx_processor
 from input_processing.ocr_service import get_ocr_router
 from modules.performance import trace, progress
 from ocr_providers.base import OCRCancelledError, OCRConfigError
@@ -125,11 +126,14 @@ def create_job():
     upload = request.files.get("file")
     if upload is None or not upload.filename:
         return jsonify(status="error", error="Choose a file."), 400
-    data = upload.read(20 * 1024 * 1024 + 1)
-    if not data or len(data) > 20 * 1024 * 1024:
+    ext = upload.filename.rsplit(".", 1)[-1].lower()
+    processor = {"docx": docx_processor, "pdf": pdf_processor}.get(ext, image_processor)
+    limit = processor.MAX_SIZE_MB * 1024 * 1024
+    data = upload.read(limit + 1)
+    if not data or len(data) > limit:
         return jsonify(
             status="error",
-            error="Choose a non-empty file smaller than 20 MB.",
+            error=f"Choose a non-empty file up to {processor.MAX_SIZE_MB} MB.",
         ), 400
 
     with _lock:

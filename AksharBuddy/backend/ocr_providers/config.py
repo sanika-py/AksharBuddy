@@ -178,7 +178,8 @@ def load_ocr_config(
             f"Unsupported OCR_PROVIDER {provider!r}. Choose one of: {', '.join(VALID_PROVIDERS)}."
         )
 
-    ocr_pipeline = (env_source.get("AKSHARBUDDY_OCR_PIPELINE") or "legacy").strip().lower()
+    default_pipeline = "layout_v1" if provider == "local" else "legacy"
+    ocr_pipeline = (env_source.get("AKSHARBUDDY_OCR_PIPELINE") or default_pipeline).strip().lower()
     if ocr_pipeline not in VALID_OCR_PIPELINES:
         raise OCRConfigError(
             f"Unsupported AKSHARBUDDY_OCR_PIPELINE {ocr_pipeline!r}. "

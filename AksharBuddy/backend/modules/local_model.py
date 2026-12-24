@@ -127,7 +127,7 @@ def process_structured_content(structure, language: str = "en", *, outcomes=None
         kind = block.get("type")
         if kind == "paragraph":
             block["text"] = "\n".join(simplify_lines(block.get("text", "").splitlines()))
-        elif kind == "section":
+        elif kind == "section" and not block.get("preserveLabels"):
             block["lines"] = simplify_lines(block.get("lines", []))
         elif kind == "columns":
             block["columns"] = [simplify_lines(column) for column in block["columns"]]

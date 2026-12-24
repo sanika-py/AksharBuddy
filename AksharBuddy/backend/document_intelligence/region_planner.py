@@ -10,7 +10,7 @@ from __future__ import annotations
 import statistics
 from typing import Any, Mapping, Sequence
 
-from .menu_parser import cluster_rows, parse_menu_layout_v1, find_price_spans
+from .menu_parser import centered_sections, cluster_rows, parse_menu_layout_v1, find_price_spans
 from .ruled_table import reconstruct_ruled_table_v1
 from .word_record import WordRecord, from_detections
 
@@ -253,6 +253,10 @@ def _classify_non_table_segment(
     menu_doc = parse_menu_layout_v1(words, image_width)
     if menu_doc is not None:
         return list(menu_doc["blocks"])
+
+    sections = centered_sections(segment_rows, image_width)
+    if sections:
+        return sections
 
     # 2. Check if full-width headings split a multi-column region cleanly.
     if len(segment_rows) >= 4:

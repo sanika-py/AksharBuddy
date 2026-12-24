@@ -12,7 +12,7 @@ inference APIs.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import json
 import logging
 import os
@@ -23,6 +23,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from services.lexical_fallback import alternatives
+from services.readability import risk, split_coordination, longest
 from services.semantic_validator import (
     DEFAULT_SEMANTIC_MODEL,
     DEFAULT_SIMILARITY_THRESHOLD,
@@ -555,40 +556,45 @@ class TextSimplifierService:
                         continue
 
                     candidates = self._generate_candidates(seg_text, language)
+                    def validate(output, cut):
+                        if time.perf_counter() > deadline:
+                            raise InferenceTimeoutError("Simplification timed out during validation.")
+                        verdict = validator.validate(seg_text, output, language, truncated=cut)
+                        if verdict.accepted:
+                            issue = risk(seg_text, output, language)
+                            if issue:
+                                return replace(verdict, accepted=False, reason=issue)
+                        return verdict
+
                     candidate, truncated = candidates[0]
-                    val = validator.validate(seg_text, candidate, language, truncated=truncated)
-                    # A low similarity score applies to one beam only. Each
-                    # alternative must independently pass every safety check.
-                    if val.reason in {"unchanged", "below_similarity_threshold"}:
+                    val = validate(candidate, truncated)
+                    # Prefer a meaning-preserving split to an equally long paraphrase.
+                    split = split_coordination(seg_text, language)
+                    if (split and val.reason != "semantic_validator_unavailable"
+                            and (not val.accepted or longest(split) < longest(candidate))):
+                        check = validate(split, False)
+                        if check.accepted:
+                            candidate, val = split, check
+
+                    if val.reason in {"unchanged", "below_similarity_threshold",
+                                      "no_readability_gain", "cosmetic_change"}:
                         for alternative, cut in candidates[1:]:
-                            if time.perf_counter() > deadline:
-                                raise InferenceTimeoutError("Simplification timed out during validation.")
                             if len(alternative.split()) > len(seg_text.split()):
                                 continue
-                            check = validator.validate(seg_text, alternative, language, truncated=cut)
-                            if check.accepted:
+                            check = validate(alternative, cut)
+                            if check.accepted or check.reason == "semantic_validator_unavailable":
                                 candidate, val = alternative, check
-                                break
-                            if check.reason == "semantic_validator_unavailable":
-                                val = check
                                 break
 
-                    # Discard unsafe generation completely. Only edit the
-                    # original, never a rejected candidate or a damaged scan.
                     if not val.accepted and val.reason in {
-                        "unchanged", "below_similarity_threshold",
+                        "unchanged", "below_similarity_threshold", "cosmetic_change",
                         "negation_or_obligation_changed", "opposite_meaning",
+                        "instruction_changed", "name_changed", "no_readability_gain",
                     }:
                         for alternative in alternatives(seg_text, language):
-                            if time.perf_counter() > deadline:
-                                raise InferenceTimeoutError("Simplification timed out during validation.")
-                            check = validator.validate(seg_text, alternative, language, truncated=False)
-                            if check.accepted:
+                            check = validate(alternative, False)
+                            if check.accepted or check.reason == "semantic_validator_unavailable":
                                 candidate, val = alternative, check
-                                logger.info("Accepted validated lexical fallback lang=%s", language)
-                                break
-                            if check.reason == "semantic_validator_unavailable":
-                                val = check
                                 break
 
                     if val.accepted:

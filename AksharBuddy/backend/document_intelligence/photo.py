@@ -4,14 +4,14 @@ import numpy as np
 
 
 def flatten_page(rgb):
-    """Rectify a dominant convex sheet only when framed by a darker surround."""
+    """Rectify a dominant convex sheet when the paper is brighter than its surround."""
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     h, w = gray.shape
     if min(h, w) < 150:
         return rgb, None
     rim = np.concatenate((gray[0], gray[-1], gray[:, 0], gray[:, -1]))
     outside = np.percentile(rim, 85)
-    if outside > 195 or np.median(gray) - outside < 32:
+    if np.median(gray) - outside < (18 if np.std(rim) < 5 else 32):
         return rgb, None
     blurred = cv2.GaussianBlur(gray, (5, 5), 0)
     for level in (outside + 18, (outside + np.median(gray)) / 2):
@@ -153,3 +153,37 @@ def small_print_scale(gray):
     widths, heights = stats[1:, 2:4].T
     letters = heights[(heights >= 6) & (widths >= 2) & (widths < heights*2)]
     return 2 if len(letters) >= 24 and np.median(letters) < 15 else 1
+
+
+def edge_sheet(rgb):
+    """Second hypothesis for coloured desks or small receipts. Verify with OCR."""
+    h, w = rgb.shape[:2]
+    if min(h, w) < 240:
+        return None
+    scale = min(1., 1200 / max(w, h))
+    small = cv2.resize(rgb, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    gray = cv2.cvtColor(small, cv2.COLOR_RGB2GRAY)
+    edges = cv2.Canny(cv2.GaussianBlur(gray, (7, 7), 0), 15, 45)
+    mask = cv2.dilate(edges, np.ones((5, 5), np.uint8))
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not contours:
+        return None
+    c = max(contours, key=cv2.contourArea)
+    poly = cv2.approxPolyDP(c, .025*cv2.arcLength(c, True), True)
+    if len(poly) != 4 or not cv2.isContourConvex(poly) or not .16 < cv2.contourArea(poly)/gray.size < .94:
+        return None
+    points = poly.reshape(4, 2).astype(np.float32) / scale
+    if (points < 2).any() or (points >= [w-2, h-2]).any():
+        return None
+    # Reject insets surrounded by substantial text or fine edges.
+    cv2.fillConvexPoly(edges, poly, 0)
+    if np.count_nonzero(edges) > .012 * edges.size:
+        return None
+    sums, diff = points.sum(axis=1), points[:, 0] - points[:, 1]
+    src = points[[sums.argmin(), diff.argmax(), sums.argmax(), diff.argmin()]]
+    sides = np.linalg.norm(src - np.roll(src, -1, axis=0), axis=1)
+    if min(sides) < 130 or any(min(pair) < .6*max(pair) for pair in (sides[::2], sides[1::2])):
+        return None
+    a, b = [int(max(pair)) for pair in (sides[::2], sides[1::2])]
+    dst = np.float32([[0, 0], [a-1, 0], [a-1, b-1], [0, b-1]])
+    return cv2.getPerspectiveTransform(src, dst), (a, b)

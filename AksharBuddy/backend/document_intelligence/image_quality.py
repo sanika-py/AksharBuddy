@@ -8,6 +8,7 @@ the original un-binarized pixels.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from .resolution import NativeSource
 from typing import Any, Mapping
 
 import cv2
@@ -97,6 +98,7 @@ class PreparedPage:
     ocr_gray: np.ndarray
     transform: AffineTransform
     is_blank: bool
+    source: NativeSource | None = None
 
 
 def remove_leaders(gray):
@@ -233,7 +235,7 @@ def deskew_with_transform(image_rgb: np.ndarray) -> tuple[np.ndarray, AffineTran
     return warped, AffineTransform.from_matrix(mat, angle_degrees=float(angle))
 
 
-def prepare_page(image_input: Any, *, detect_grid_fn=None, remove_lines_fn=None) -> PreparedPage:
+def prepare_page(image_input: Any, *, detect_grid_fn=None, remove_lines_fn=None, projection_hint=None, source_gray=None) -> PreparedPage:
     """Decode, apply EXIF orientation, bound size, deskew conservatively, and keep views separate."""
     if isinstance(image_input, np.ndarray):
         image = Image.fromarray(image_input)
@@ -241,13 +243,21 @@ def prepare_page(image_input: Any, *, detect_grid_fn=None, remove_lines_fn=None)
         image = image_input
     else:
         image = Image.open(image_input)
-        image.draft("RGB", (MAX_PAGE_SIDE, MAX_PAGE_SIDE))
+    if image.width * image.height > 50_000_000:
+        raise ValueError("Image exceeds the 50 megapixel processing limit.")
 
     image = ImageOps.exif_transpose(image)
+    native = np.asarray(image.convert("L")) if max(image.size) > MAX_PAGE_SIDE else None
     image.thumbnail((MAX_PAGE_SIDE, MAX_PAGE_SIDE), Image.Resampling.LANCZOS)
     original_rgb = np.array(image.convert("RGB"))
 
-    flat, projection = flatten_page(original_rgb)
+    if source_gray is not None:
+        native = source_gray
+    if projection_hint is not None:
+        projection, size = projection_hint
+        flat = cv2.warpPerspective(original_rgb, projection, size, borderValue=(255, 255, 255))
+    else:
+        flat, projection = flatten_page(original_rgb)
     if projection is None:
         working_rgb, transform = deskew_with_transform(original_rgb)
     else:
@@ -272,6 +282,7 @@ def prepare_page(image_input: Any, *, detect_grid_fn=None, remove_lines_fn=None)
         grid=grid,
         ocr_gray=ocr_gray,
         transform=transform,
+        source=NativeSource.build(native, original_rgb, transform) if native is not None else None,
         is_blank=is_blank,
     )
 

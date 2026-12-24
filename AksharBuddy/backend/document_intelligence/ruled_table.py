@@ -227,6 +227,7 @@ def retry_uncertain_cells(
     detections: Sequence[Mapping[str, Any]],
     language: str,
     *,
+    source=None,
     recognize_crop_fn: Callable[[np.ndarray, str, int, float], list[dict[str, Any]]],
     max_crops: int = 8,
     timeout_sec: float = 30.0,
@@ -265,7 +266,9 @@ def retry_uncertain_cells(
             if not (0.008 <= ink_ratio <= 0.65):
                 continue
 
-            enhanced, scale = enhance_uncertain_crop(inner)
+            pixels, ratio = source.crop(inner, ix1, iy1) if source else (inner, 1.)
+            enhanced, scale = enhance_uncertain_crop(pixels)
+            scale *= ratio
             psm = choose_cell_psm(inner)
             attempted += 1
             retry_dets = recognize_crop_fn(enhanced, language, psm, timeout_sec)

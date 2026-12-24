@@ -31,11 +31,11 @@ class _FailCloudProvider(OCRProvider):
 
 
 class PipelineSwitchConfigTests(unittest.TestCase):
-    def test_default_pipeline_is_legacy_and_local(self):
+    def test_default_pipeline_is_layout_and_local(self):
         cfg = load_ocr_config({}, strict_cloud_key=True)
         self.assertEqual(cfg.provider, "local")
-        self.assertEqual(cfg.ocr_pipeline, "legacy")
-        self.assertEqual(cfg.to_public_dict()["pipeline"], "legacy")
+        self.assertEqual(cfg.ocr_pipeline, "layout_v1")
+        self.assertEqual(cfg.to_public_dict()["pipeline"], "layout_v1")
 
     def test_invalid_pipeline_flag_rejected(self):
         for bad in ("v2", "hybrid", "cloud", "layout_v2"):

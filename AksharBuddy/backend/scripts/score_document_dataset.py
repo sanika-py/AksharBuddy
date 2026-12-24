@@ -1,7 +1,7 @@
 """Run local upload and polling with no reference data passed to OCR."""
 import argparse
+import hashlib
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -56,10 +56,12 @@ def main():
     parser.add_argument("report", type=Path)
     parser.add_argument("--phone", action="store_true",
                         help="Only score matching photos of printed pages in phone/")
+    parser.add_argument("--live", action="store_true",
+                        help="Verify and score the desktop server already listening on port 5000")
     args = parser.parse_args()
-    os.environ.update(OCR_PROVIDER="local", AKSHARBUDDY_OCR_PIPELINE="layout_v1")
-    from app import app
-    client = app.test_client()
+    from runtime_build import BUILD
+    from scripts.reader_client import reader_client
+    client = reader_client(args.live)
     failures = 0
     cases = cases_for_run(args.manifest, args.phone)
     with args.report.open("x", encoding="utf8") as out:
@@ -67,9 +69,12 @@ def main():
             path = validate_manifest_path(args.manifest.parent, case["file"])
             try:
                 record = score(case, extract(client, path, case["language"]))
+                record["inputHash"] = hashlib.sha256(path.read_bytes()).hexdigest()
+                record["referenceHash"] = hashlib.sha256(json.dumps(case, sort_keys=True).encode()).hexdigest()
             except Exception as exc:
                 record = dict(file=case["file"], error=type(exc).__name__)
                 failures += 1
+            record["build"] = BUILD
             print(json.dumps(record, ensure_ascii=False), file=out, flush=True)
     return int(bool(failures))
 

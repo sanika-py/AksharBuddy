@@ -70,7 +70,7 @@ class _StubLocalProvider(OCRProvider):
 
 
 def _local_router(provider: OCRProvider) -> HybridOCRRouter:
-    cfg = load_ocr_config({"OCR_PROVIDER": "local"}, strict_cloud_key=False)
+    cfg = load_ocr_config({"OCR_PROVIDER": "local", "AKSHARBUDDY_OCR_PIPELINE": "legacy"}, strict_cloud_key=False)
     return HybridOCRRouter(cfg, local_provider=provider, cloud_provider=None)
 
 

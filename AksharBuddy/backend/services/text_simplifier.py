@@ -20,13 +20,13 @@ from pathlib import Path
 import re
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
+from services.lexical_fallback import alternatives
 from services.semantic_validator import (
     DEFAULT_SEMANTIC_MODEL,
     DEFAULT_SIMILARITY_THRESHOLD,
     SemanticValidator,
-    ValidationResult,
     get_semantic_validator,
     numbers_are_preserved,
 )
@@ -306,7 +306,7 @@ class TextSimplifierService:
         if self._validator is not None:
             return self._validator
         cfg = self._inference_config
-        semantic_model = cfg.get("semantic_model", DEFAULT_SEMANTIC_MODEL)
+        semantic_model = os.environ.get("AKSHARBUDDY_SEMANTIC_MODEL") or cfg.get("semantic_model", DEFAULT_SEMANTIC_MODEL)
         threshold = cfg.get("similarity_threshold", DEFAULT_SIMILARITY_THRESHOLD)
         return get_semantic_validator(model_name=semantic_model, threshold=threshold)
 
@@ -428,10 +428,11 @@ class TextSimplifierService:
         return segments
 
     def _generate_segment(self, segment: str, language: str) -> Tuple[str, bool]:
-        """Run exact IndicBART V2 generation for one within-budget segment.
+        """Top beam for the existing diagnostic script."""
+        return self._generate_candidates(segment, language)[0]
 
-        Returns ``(cleaned_candidate_text, truncated_at_limit)``.
-        """
+    def _generate_candidates(self, segment: str, language: str) -> List[Tuple[str, bool]]:
+        """Reuse up to three ranked beams from the same local generation."""
         import torch
 
         gen_cfg = {
@@ -461,6 +462,7 @@ class TextSimplifierService:
                 decoder_start_token_id=lang_token_id,
                 max_new_tokens=max_new_tokens,
                 num_beams=int(gen_cfg["num_beams"]),
+                num_return_sequences=min(3, int(gen_cfg["num_beams"])),
                 do_sample=bool(gen_cfg["do_sample"]),
                 repetition_penalty=float(gen_cfg["repetition_penalty"]),
                 no_repeat_ngram_size=int(gen_cfg["no_repeat_ngram_size"]),
@@ -470,11 +472,6 @@ class TextSimplifierService:
                 pad_token_id=pad_token_id,
                 forced_eos_token_id=None,
             )
-
-        token_ids = output_ids[0].tolist()
-        generated_after_start = token_ids[1:] if len(token_ids) > 1 else token_ids
-        has_eos = eos_token_id in generated_after_start
-        truncated = (not has_eos) and (len(generated_after_start) >= max_new_tokens)
 
         control_ids = {
             pad_token_id,
@@ -487,9 +484,15 @@ class TextSimplifierService:
             if isinstance(tid, int) and tid >= 0:
                 control_ids.add(tid)
 
-        filtered_ids = [tid for tid in token_ids if tid not in control_ids]
-        decoded = self._tokenizer.decode(filtered_ids, skip_special_tokens=True)
-        return clean_generated_text(decoded), truncated
+        candidates = []
+        for sequence in output_ids:
+            token_ids = sequence.tolist()
+            generated = token_ids[1:]
+            truncated = eos_token_id not in generated and len(generated) >= max_new_tokens
+            filtered_ids = [tid for tid in token_ids if tid not in control_ids]
+            decoded = self._tokenizer.decode(filtered_ids, skip_special_tokens=True)
+            candidates.append((clean_generated_text(decoded), truncated))
+        return candidates
 
     def simplify(self, text: str, language: str = "en") -> SimplificationResult:
         """Simplify input text in ``language`` (en, hi, mr) with semantic validation."""
@@ -548,13 +551,41 @@ class TextSimplifierService:
                         para_outputs.append(seg_text)
                         continue
 
-                    candidate, truncated = self._generate_segment(seg_text, language)
-                    val: ValidationResult = validator.validate(
-                        seg_text,
-                        candidate,
-                        language,
-                        truncated=truncated,
-                    )
+                    candidates = self._generate_candidates(seg_text, language)
+                    candidate, truncated = candidates[0]
+                    val = validator.validate(seg_text, candidate, language, truncated=truncated)
+                    # Only reconsider a copy. Never bypass a failed safety check.
+                    if val.reason == "unchanged":
+                        for alternative, cut in candidates[1:]:
+                            if time.perf_counter() > deadline:
+                                raise InferenceTimeoutError("Simplification timed out during validation.")
+                            if len(alternative.split()) > len(seg_text.split()):
+                                continue
+                            check = validator.validate(seg_text, alternative, language, truncated=cut)
+                            if check.accepted:
+                                candidate, val = alternative, check
+                                break
+                            if check.reason == "semantic_validator_unavailable":
+                                val = check
+                                break
+
+                    # Discard unsafe generation completely. Only edit the
+                    # original, never a rejected candidate or a damaged scan.
+                    if not val.accepted and val.reason in {
+                        "unchanged", "below_similarity_threshold",
+                        "negation_or_obligation_changed", "opposite_meaning",
+                    }:
+                        for alternative in alternatives(seg_text, language):
+                            if time.perf_counter() > deadline:
+                                raise InferenceTimeoutError("Simplification timed out during validation.")
+                            check = validator.validate(seg_text, alternative, language, truncated=False)
+                            if check.accepted:
+                                candidate, val = alternative, check
+                                logger.info("Accepted validated lexical fallback lang=%s", language)
+                                break
+                            if check.reason == "semantic_validator_unavailable":
+                                val = check
+                                break
 
                     if val.accepted:
                         outcomes.append(

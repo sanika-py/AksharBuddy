@@ -95,11 +95,25 @@ def _make_mocked_service(
         },
         "model_status": "experimental",
     }
-    service._generate_segment = candidate_fn  # type: ignore[method-assign]
+    service._generate_candidates = lambda text, lang: [candidate_fn(text, lang)]  # type: ignore[method-assign]
     return service
 
 
 class DeterministicChecksTests(unittest.TestCase):
+    def test_opposite_status_and_smart_apostrophe(self):
+        validator = SemanticValidator(threshold=0.97)
+        verdict = validator.validate("The library is operational.", "The library is closed.", "en")
+        self.assertEqual(verdict.reason, "opposite_meaning")
+        self.assertTrue(negation_or_obligation_changed("Don’t run.", "Run.", "en"))
+
+    def test_controlled_alternatives_require_validation(self):
+        source = "Students obtain permission in order to enter."
+        service = _make_mocked_service(lambda t, l: (t, False), lambda a, b: .99)
+        self.assertEqual(service.simplify(source, "en").simplified_text,
+                         "Students get permission to enter.")
+        service = _make_mocked_service(lambda t, l: (t, False), lambda a, b: .50)
+        self.assertEqual(service.simplify(source, "en").simplified_text, source)
+
     def test_numbers_dates_currency_percentages_and_devanagari_digits(self):
         self.assertTrue(
             numbers_are_preserved(
@@ -170,6 +184,17 @@ class DeterministicChecksTests(unittest.TestCase):
 
 
 class SegmentationTests(unittest.TestCase):
+    def test_copied_first_beam_only_accepts_valid_alternative(self):
+        service = _make_mocked_service(lambda t, l: (t, False), lambda a, b: .99)
+        text = "Students must obtain permission before entering."
+        service._generate_candidates = lambda t, l: [
+            (t, False), ("Students can enter.", False),
+            ("Students must get permission before entering.", False)]
+        result = service.simplify(text, "en")
+        self.assertEqual(result.simplified_text, "Students must get permission before entering.")
+        self.assertEqual(result.status, "accepted")
+
+
     def test_split_sentences_preserves_decimals_abbreviations_and_devanagari(self):
         en = "Dr. Sharma measured 3.14 kg on 01.05.2025. The result was clear! Was it repeated?"
         self.assertEqual(

@@ -226,6 +226,7 @@ class _ReadingScreenState extends State<ReadingScreen> {
   /// AppSettings is never mutated here.
   Future<void> _runPipelineAndNavigate(int seq) async {
     String original;
+    Map<String, dynamic>? reviewedStructure;
     if (_tab == ReadingTab.type) {
       original = _textController.text.trim();
     } else {
@@ -269,6 +270,10 @@ class _ReadingScreenState extends State<ReadingScreen> {
         return;
       }
       original = reviewed;
+      // Coordinates and block boundaries are stale after a manual edit.
+      if (reviewed == result.rawText.trim()) {
+        reviewedStructure = result.structuredContent;
+      }
       if (_mode == _ProcessMode.formatOnly &&
           reviewed == result.rawText.trim()) {
         _push(OutputScreen(language: _language, initialFormatResult: result));
@@ -278,14 +283,27 @@ class _ReadingScreenState extends State<ReadingScreen> {
     if (_mode == _ProcessMode.simplifyFormat && mounted) {
       setState(() => _stage = 'Simplifying text on laptop');
     }
-    final display = _mode == _ProcessMode.simplifyFormat
-        ? await ApiService.simplifyText(original, language: _language)
-        : original;
+    var display = original;
+    Map<String, dynamic>? simplifiedStructure;
+    if (_mode == _ProcessMode.simplifyFormat) {
+      if (reviewedStructure != null) {
+        final result = await ApiService.simplifyStructuredText(
+          original,
+          reviewedStructure,
+          language: _language,
+        );
+        display = result.formattedText;
+        simplifiedStructure = result.structuredContent;
+      } else {
+        display = await ApiService.simplifyText(original, language: _language);
+      }
+    }
     if (!mounted || seq != _requestSequence) return;
     _push(
       OutputScreen(
         language: _language,
         displayText: display,
+        displayStructure: simplifiedStructure,
         originalText: original,
         simplificationRequested: _mode == _ProcessMode.simplifyFormat,
         saveOnLoad: true,

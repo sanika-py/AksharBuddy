@@ -85,6 +85,12 @@ def detect_local_grids(gray: np.ndarray) -> list[dict[str, Any]]:
         if len(x_local) < 3 or len(y_local) < 3:
             continue
 
+        # A photograph or a dark background can connect broad bands of
+        # ink. Thin table rules occupy only a minority of each axis.
+        if (x_local[-1] - x_local[0] < 50 or y_local[-1] - y_local[0] < 32
+                or x_occ.mean() > 0.25 or y_occ.mean() > 0.25):
+            continue
+
         # Verify actual intersections inside the region (rejects standalone underlines).
         hits = 0
         for xl in x_local:
@@ -259,11 +265,19 @@ def retry_uncertain_cells(
             ]
             if not mapped:
                 continue
-            if not assigned:
-                for m in mapped:
-                    m["order"] = next_order
-                    next_order += 1
-                    merged.append(m)
+            if assigned:
+                old_score = min(float(w.get("confidence", -1)) for w in assigned)
+                new_score = min(m["confidence"] for m in mapped)
+                old_digits = "".join(c for w in assigned for c in w["text"] if c.isdecimal())
+                new_digits = "".join(c for w in mapped for c in w["text"] if c.isdecimal())
+                if (new_score <= old_score + 5 or old_digits != new_digits
+                        or len(mapped) < len(assigned) or len(assigned) > 1):
+                    continue
+                merged.remove(assigned[0])
+            for m in mapped:
+                m["order"] = next_order
+                next_order += 1
+                merged.append(m)
 
     return merged, attempted
 

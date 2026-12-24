@@ -88,7 +88,7 @@ class ValidationResult:
 
 
 def _normalize_digits_and_case(text: str) -> str:
-    nfkc = unicodedata.normalize("NFKC", text)
+    nfkc = unicodedata.normalize("NFKC", text).replace("’", "'").replace("‘", "'")
     return "".join(
         str(unicodedata.digit(ch)) if ch.isdecimal() else ch for ch in nfkc
     ).casefold()
@@ -337,6 +337,21 @@ class SemanticValidator:
                 numbers_preserved=True,
                 details="Generated text is excessively repetitive.",
             )
+
+        if language == "en":
+            source = set(_TOKEN_SPLIT_RE.split(original.casefold()))
+            target = set(_TOKEN_SPLIT_RE.split(candidate.casefold()))
+            for positive, negative in [
+                ({"open", "operational"}, {"closed", "shut"}),
+                ({"permitted", "allowed"}, {"forbidden", "prohibited"}),
+            ]:
+                if ((source & positive and target & negative - source) or
+                        (source & negative and target & positive - source)):
+                    return ValidationResult(
+                        accepted=False, reason="opposite_meaning",
+                        semantic_similarity=None, numbers_preserved=True,
+                        details="A status or permission appears to have reversed.",
+                    )
 
         if negation_or_obligation_changed(original, candidate, language):
             return ValidationResult(

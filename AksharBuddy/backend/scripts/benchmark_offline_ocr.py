@@ -1,6 +1,6 @@
 """Step 12 offline OCR & layout benchmark runner (legacy vs layout_v1).
 
-Runs identical deterministic synthetic fixtures (or a validated local manifest)
+Runs deterministic synthetic fixtures only (use verify_live_reader.py for images)
 under ``legacy`` and ``layout_v1`` with outbound network denied, computing CER,
 Cell F1 (including empty cells), Menu Pair F1, protected-number errors,
 complete-document exact match, warm p50/p95 latency, and language/layout

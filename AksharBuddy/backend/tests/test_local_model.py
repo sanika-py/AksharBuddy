@@ -30,7 +30,7 @@ class LocalModelContractTests(unittest.TestCase):
             with self.subTest(lang=lang),self.assertRaises(ValueError): _validate_output(original,output,lang)
     def test_tables_are_not_rewritten(self):
         structure={'type':'document','blocks':[{'type':'table','headers':['Price'],'rows':[['20']]}]}
-        with patch('modules.local_model.process_text') as generate:
+        with patch('modules.local_model.process_text_detailed') as generate:
             self.assertEqual(process_structured_content(structure,'en'),structure)
             generate.assert_not_called()
     def test_word_definition_limitation_is_explicit(self):

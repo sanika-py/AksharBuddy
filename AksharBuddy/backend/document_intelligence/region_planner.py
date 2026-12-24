@@ -166,30 +166,46 @@ def _try_columns_region(
     if len(words) < 6 or image_width < 2:
         return None
     rows = cluster_rows(words)
-    min_gutter = max(24.0, image_width * 0.08)
-    gutters: list[float] = []
-    for row in rows:
-        for prev, curr in zip(row["words"], row["words"][1:]):
-            gs = int(prev["left"]) + int(prev["width"])
-            ge = int(curr["left"])
-            if ge - gs >= min_gutter and gs < image_width * 0.68 and ge > image_width * 0.32:
-                gutters.append((gs + ge) / 2.0)
+    height = statistics.median(w["height"] for w in words)
+    # A gutter must recur on independent lines. Measure local typography,
+    # not a fixed fraction of page width. Search for all disjoint gutters.
+    minimum = max(6, height * 0.95)
+    gaps = []
+    for i, row in enumerate(rows):
+        for left, right in zip(row["words"], row["words"][1:]):
+            start = left["left"] + left["width"]
+            end = right["left"]
+            if end - start >= minimum:
+                gaps.append((start, end, i))
 
-    if len(gutters) < 3:
-        return None
+    def partition(group, depth=0):
+        if len(group) < 6 or depth >= 5:
+            return [group]
+        lo = min(w["left"] for w in group)
+        hi = max(w["left"] + w["width"] for w in group)
+        candidates = []
+        for x in {(a + b) / 2 for a, b, _ in gaps if lo < a < b < hi}:
+            if min(x - lo, hi - x) < 2 * height:
+                continue
+            support = {i for a, b, i in gaps if a < x < b}
+            if len(support) < max(3, len(rows) * 0.45):
+                continue
+            if any(w["left"] < x < w["left"] + w["width"] for w in group):
+                continue
+            candidates.append((len(support), -abs(x - (lo + hi) / 2), x))
+        if not candidates:
+            return [group]
+        split = max(candidates)[2]
+        left = [w for w in group if w["left"] < split]
+        right = [w for w in group if w["left"] >= split]
+        return partition(left, depth + 1) + partition(right, depth + 1)
 
-    split = sorted(gutters)[len(gutters) // 2]
-    left = [w for w in words if int(w["left"]) + int(w["width"]) / 2.0 < split]
-    right = [w for w in words if int(w["left"]) + int(w["width"]) / 2.0 >= split]
-    if len(left) < 3 or len(right) < 3:
+    groups = partition(words)
+    if len(groups) == 1:
         return None
-    span = max(int(w["left"]) + int(w["width"]) for w in words) - min(int(w["left"]) for w in words)
-    if span < image_width * 0.65 or not (image_width * 0.30 <= split <= image_width * 0.70):
-        return None
-
-    left_lines = [r["text"] for r in cluster_rows(left) if r["text"]]
-    right_lines = [r["text"] for r in cluster_rows(right) if r["text"]]
-    return {"type": "columns", "columns": [left_lines, right_lines]}
+    return {"type": "columns", "columns": [
+        [row["text"] for row in cluster_rows(group)] for group in groups
+    ]}
 
 
 def _classify_non_table_segment(
@@ -209,7 +225,8 @@ def _classify_non_table_segment(
     # 2. Check if full-width headings split a multi-column region cleanly.
     if len(segment_rows) >= 4:
         first_row = segment_rows[0]
-        if _is_latin_heading(first_row["text"]) and len(first_row["words"]) <= 6:
+        if ((_is_latin_heading(first_row["text"]) and not _is_latin_heading(segment_rows[1]["text"])) or
+                first_row["height"] > 1.25 * statistics.median(r["height"] for r in segment_rows[1:])):
             rest_words = [w for r in segment_rows[1:] for w in r["words"]]
             cols_block = _try_columns_region(rest_words, image_width)
             if cols_block is not None:
@@ -262,8 +279,45 @@ def analyze_regions_v1(
         for rec in records
     ]
 
+    if grid and grid.get("columnCuts"):
+        top, cuts = grid["bodyTop"], grid["columnCuts"]
+        before = [w for w in tagged if w["top"] + w["height"] / 2 < top]
+        blocks = _classify_non_table_segment(cluster_rows(before), image_width)
+        columns = []
+        for left, right in zip(cuts, cuts[1:]):
+            words = [w for w in tagged if w["top"] + w["height"] / 2 >= top
+                     and left <= w["left"] + w["width"] / 2 < right]
+            lines = [r["text"] for r in cluster_rows(words)]
+            if lines:
+                columns.append(lines)
+        if columns:
+            blocks.append({"type": "columns", "columns": columns})
+        return {"type": "document", "blocks": blocks}
+
     # If a ruled grid is provided, delegate to the ruled table reconstructor
     # (which already preserves above/below blocks in reading order).
+    if grid and len(grid.get("regions", [])) > 1:
+        # Assign each word once. Keep intervening prose in its own region.
+        remaining = tagged
+        parts = []
+        for region in grid["regions"]:
+            x1, y1, x2, y2 = region["bbox"]
+            inside, outside = [], []
+            for word in remaining:
+                x = word["left"] + word["width"] / 2
+                y = word["top"] + word["height"] / 2
+                (inside if x1 <= x <= x2 and y1 <= y <= y2 else outside).append(word)
+            doc = reconstruct_ruled_table_v1(inside, region) if inside else None
+            if doc:
+                parts.append((y1, x1, doc["blocks"]))
+                remaining = outside
+        if parts:
+            for row in cluster_rows(remaining):
+                parts.append((min(w["top"] for w in row["words"]), 0,
+                              [{"type": "paragraph", "text": row["text"]}]))
+            return {"type": "document", "blocks": [
+                block for _, _, blocks in sorted(parts, key=lambda p: p[:2]) for block in blocks
+            ]}
     if grid:
         ruled_doc = reconstruct_ruled_table_v1(tagged, grid)
         if ruled_doc is not None:

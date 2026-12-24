@@ -81,7 +81,7 @@ def verify_tesseract_language_pack(
 
 
 def _check_cancel_and_budget(deadline_monotonic: float | None) -> float:
-    """Check job cancellation and return remaining timeout seconds (clamped to [1, 45])."""
+    """Check job cancellation and return remaining timeout seconds (clamped to (0.25, 45])."""
     try:
         report("Checking uncertain regions")
     except OCRCancelledError:
@@ -96,7 +96,7 @@ def _check_cancel_and_budget(deadline_monotonic: float | None) -> float:
     remaining = deadline_monotonic - time.monotonic()
     if remaining <= 0.25:
         raise OCRTimeoutError("OCR job deadline reached before crop retry completed.")
-    return float(min(45.0, max(1.0, remaining)))
+    return float(min(45.0, remaining))
 
 
 def _box_iou(a: Mapping[str, Any], b: Mapping[str, Any]) -> float:
@@ -281,6 +281,14 @@ def run_selective_crop_retries(
         if not mapped:
             continue
 
+        # A padded crop may contain a neighbouring word. Never insert
+        # that word a second time or replace digits based on confidence.
+        mapped = [m for m in mapped if not any(
+            _box_iou(m, old) > 0.35 and not _is_low_confidence_tesseract(old)
+            for old in merged
+        )]
+        if not mapped:
+            continue
         if region.reason == "missing_text_region":
             added_any = False
             for m in mapped:
@@ -309,6 +317,9 @@ def run_selective_crop_retries(
                 > 0.25
             ]
             if not overlapping_idx:
+                continue
+            old_digits = "".join(c for i in overlapping_idx for c in merged[i]["text"] if c.isdecimal())
+            if old_digits and old_digits != "".join(c for m in mapped for c in m["text"] if c.isdecimal()):
                 continue
             orig_best = max(float(merged[i].get("confidence", -1.0)) for i in overlapping_idx)
             retry_valid = [float(m["confidence"]) for m in mapped if float(m["confidence"]) >= 0]

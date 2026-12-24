@@ -32,8 +32,10 @@ def extract(client, path, language):
     while time.monotonic() - started < 180:
         job = client.get(url).json
         if job["state"] == "complete":
+            client.delete(url)  # Release our result before the bounded job cache fills.
             return job["result"]
         if job["state"] in {"failed", "cancelled"}:
+            client.delete(url)
             raise RuntimeError(job["state"])
         time.sleep(0.05)
     client.delete(url)

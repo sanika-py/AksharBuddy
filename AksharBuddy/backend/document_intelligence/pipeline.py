@@ -17,6 +17,7 @@ import numpy as np
 
 from modules import ocr as legacy_ocr
 
+from .candidates import hypotheses, preferable
 from .image_quality import PreparedPage, prepare_page, remove_leaders
 from .photo import article_under_rule, small_print_scale
 from .ruled_table import detect_local_grids, retry_uncertain_cells
@@ -204,6 +205,7 @@ def recognize_with_selective_retries(
     page: PreparedPage,
     language: str = "en",
     *,
+    single_block: bool = False,
     first_pass_fn: Callable[..., list[dict[str, Any]]] | None = None,
     crop_recognize_fn: Callable[..., list[dict[str, Any]]] | None = None,
     max_crops: int = DEFAULT_MAX_CROPS,
@@ -232,7 +234,7 @@ def recognize_with_selective_retries(
     )
 
     plan = (page.grid or {}).get("columnCuts")
-    first_psm = 6 if page.grid else 3
+    first_psm = 6 if page.grid or single_block else 3
     image = page.ocr_gray
     if not page.grid and first_pass_fn is None:
         image = remove_leaders(image)
@@ -280,7 +282,7 @@ def recognize_with_selective_retries(
             grid,
             first_detections,
             language,
-            recognize_crop_fn=run_crop,
+            source=page.source, recognize_crop_fn=run_crop,
             max_crops=max_crops,
         )
         max_crops -= used
@@ -291,7 +293,7 @@ def recognize_with_selective_retries(
         retry_image,
         first_detections,
         language,
-        recognize_crop_fn=run_crop,
+        source=page.source, recognize_crop_fn=run_crop,
         max_crops=max_crops,
         deadline_monotonic=deadline_monotonic,
     )
@@ -321,6 +323,30 @@ def extract_document_layout_v1(
     result = recognize_with_selective_retries(
         page, language, max_crops=max_crops, deadline_monotonic=deadline_monotonic
     )
+    # Optional alternatives share the original deadline. Never recurse or
+    # spend a fresh retry budget. Keep the first result on a probe timeout.
+    from ocr_providers.base import OCRTimeoutError, OCRCancelledError
+    initial = page
+    for hint in hypotheses(initial, result.detections):
+        if deadline_monotonic - time.monotonic() < 3:
+            break
+        try:
+            trial = prepare_page(initial.original_rgb, detect_grid_fn=grids,
+                                 remove_lines_fn=_erase_rules, projection_hint=hint,
+                                 source_gray=initial.source.gray if initial.source else None)
+            proposed = recognize_with_selective_retries(
+                trial, language, max_crops=0, single_block=True,
+                deadline_monotonic=min(time.monotonic() + 6, deadline_monotonic))
+        except OCRCancelledError:
+            raise
+        except OCRTimeoutError:
+            break
+        except RuntimeError as exc:
+            if "timeout" not in str(exc).lower():
+                raise
+            break
+        if preferable(result.detections, proposed.detections):
+            page, result = trial, proposed
     records = from_detections(result.detections)
     detections = [record.to_detection_dict() for record in records]
     rendered_text = legacy_ocr._render_detections(detections)

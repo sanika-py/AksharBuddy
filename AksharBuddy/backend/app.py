@@ -1,4 +1,5 @@
 import os
+from runtime_build import BUILD
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -131,6 +132,7 @@ def health():
         "service": "aksharbuddy",
         "version": "lan-repair-1",
         "offline": True,
+        "backendBuild": BUILD,
         "ocr": ocr_info,
         "ocrRevision": "region-retry-2",
     }

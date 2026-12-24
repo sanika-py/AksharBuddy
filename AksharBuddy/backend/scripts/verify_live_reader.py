@@ -3,7 +3,6 @@
 import argparse
 import io
 import json
-import os
 from pathlib import Path
 import sys
 import time
@@ -46,16 +45,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--model", action="store_true")
+    parser.add_argument("--live", action="store_true",
+                        help="Verify and score the desktop server already listening on port 5000")
     args = parser.parse_args()
     if not args.manifest and not args.model:
         parser.error("supply --manifest or --model")
-    os.environ.update(
-        OCR_PROVIDER="local",
-        AKSHARBUDDY_OCR_PIPELINE="layout_v1",
-        HF_HUB_OFFLINE="1",
-        AKSHARBUDDY_SEMANTIC_LOCAL_ONLY="true",
-    )
-    from app import app
+    from scripts.reader_client import reader_client
+    client = reader_client(args.live)
     from scripts.benchmark_offline_ocr import (
         compute_cer,
         extract_menu_pairs,
@@ -64,7 +60,6 @@ def main():
         validate_manifest_path,
     )
 
-    client = app.test_client()
     failed = False
     if args.manifest:
         for index, case in enumerate(json.loads(args.manifest.read_text(encoding="utf-8"))):

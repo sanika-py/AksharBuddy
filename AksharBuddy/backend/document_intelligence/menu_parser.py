@@ -563,3 +563,36 @@ def parse_menu_layout_v1(
         return {"type": "document", "blocks": sections}
 
     return None
+
+
+def centered_sections(rows, width):
+    """Price-free printed lists with repeated centered headings and short lines."""
+    if len(rows) < 6 or width < 1:
+        return None
+    typical = _median_height([w for row in rows for w in row["words"]])
+    if any(len(row["words"]) > 7 or find_price_spans(row["words"]) for row in rows):
+        return None
+    groups, prefix = [], []
+    for row in rows:
+        # Discard isolated low-confidence ornament fragments only outside
+        # the central column. Preserve digits, measurements and initials.
+        keep = [w for w in row["words"] if
+                any(c.isalnum() for c in w["text"])
+                or float(w.get("confidence", 100)) >= 35
+                or .18*width <= w["left"] + .5*w["width"] <= .82*width]
+        if not keep:
+            continue
+        mid = (keep[0]["left"] + keep[-1]["left"] + keep[-1]["width"]) / 2
+        if abs(mid - width/2) > .10*width:
+            return None
+        line = _join_words(keep)
+        if len(keep) <= 4 and (_is_latin_uppercase_heading(line) or
+                               row["height"] > 1.25 * typical):
+            groups.append({"type": "section", "title": line, "lines": [], "preserveLabels": True})
+        elif groups:
+            groups[-1]["lines"].append(line)
+        else:
+            prefix.append(line)
+    if sum(len(g["lines"]) >= 2 for g in groups) < 2:
+        return None
+    return ([{"type": "paragraph", "text": "\n".join(prefix)}] if prefix else []) + groups

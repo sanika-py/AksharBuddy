@@ -13,10 +13,12 @@ New-Item -ItemType Directory -Force -Path $logRoot | Out-Null
 # Local launcher opts into offline recognition unless deliberately overridden.
 if (-not $env:AKSHARBUDDY_OCR_PIPELINE) { $env:AKSHARBUDDY_OCR_PIPELINE = 'layout_v1' }
 if ($env:AKSHARBUDDY_OCR_PIPELINE -eq 'layout_v1') { $env:OCR_PROVIDER = 'local' }
+$expectedBuild = & $pythonPath -B (Join-Path $backendRoot 'runtime_build.py')
+if ($LASTEXITCODE -ne 0 -or -not $expectedBuild) { throw 'Cannot verify backend build.' }
 $healthy = $false
 try {
     $health = Invoke-RestMethod 'http://127.0.0.1:5000/health' -TimeoutSec 3
-    if ($health.ocrRevision -ne 'region-retry-2' -or $health.ocr.pipeline -ne $env:AKSHARBUDDY_OCR_PIPELINE) { throw 'OLD_BACKEND' }
+    if ($health.backendBuild -ne $expectedBuild -or $health.ocrRevision -ne 'region-retry-2' -or $health.ocr.pipeline -ne $env:AKSHARBUDDY_OCR_PIPELINE) { throw 'OLD_BACKEND' }
     $healthy = $health.service -eq 'aksharbuddy'
 } catch {
     if ($_.Exception.Message -eq 'OLD_BACKEND') { throw 'An older backend is running on port 5000. Close that backend before starting this repair version. No process was stopped.' }
@@ -26,7 +28,7 @@ if (-not $healthy) {
     Start-Process -FilePath $pythonPath -ArgumentList @('-B', '-u', ('"' + $scriptPath + '"')) -WorkingDirectory $backendRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logRoot 'backend.log') -RedirectStandardError (Join-Path $logRoot 'backend-error.log') | Out-Null
     for ($attempt=0; $attempt -lt 30; $attempt++) {
         Start-Sleep -Seconds 2
-        try { $health=Invoke-RestMethod 'http://127.0.0.1:5000/health' -TimeoutSec 2; if ($health.ocrRevision -eq 'region-retry-2' -and $health.ocr.pipeline -eq $env:AKSHARBUDDY_OCR_PIPELINE) { $healthy=$true; break } } catch { }
+        try { $health=Invoke-RestMethod 'http://127.0.0.1:5000/health' -TimeoutSec 2; if ($health.service -eq 'aksharbuddy' -and $health.backendBuild -eq $expectedBuild -and $health.ocrRevision -eq 'region-retry-2' -and $health.ocr.pipeline -eq $env:AKSHARBUDDY_OCR_PIPELINE) { $healthy=$true; break } } catch { }
     }
 }
 if (-not $healthy) { throw "Backend did not start. See $logRoot\backend-error.log" }

@@ -226,6 +226,7 @@ def run_selective_crop_retries(
     first_pass_detections: Sequence[Mapping[str, Any]],
     language: str,
     *,
+    source=None,
     recognize_crop_fn: Callable[[np.ndarray, str, int, float], list[dict[str, Any]]],
     max_crops: int = DEFAULT_MAX_CROPS,
     deadline_monotonic: float | None = None,
@@ -261,7 +262,9 @@ def run_selective_crop_retries(
         ]
         if crop.size == 0:
             continue
-        enhanced, scale = enhance_uncertain_crop(crop)
+        pixels, ratio = source.crop(crop, region.left, region.top) if source else (crop, 1.)
+        enhanced, scale = enhance_uncertain_crop(pixels)
+        scale *= ratio
         psm = 7 if region.height <= 45 else 6
         attempted += 1
         retry_dets = recognize_crop_fn(enhanced, language, psm, timeout_sec)

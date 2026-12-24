@@ -342,15 +342,15 @@ class OCRJobIntegrationTests(unittest.TestCase):
         self.assertEqual(job_fail["state"], "failed")
         self.assertIn("Page 2 could not be read", job_fail["error"])
 
-        # 3) Oversize image (> 10 MB) rejected without calling cloud
-        oversize = b"\x89PNG" + (b"\x00" * (10 * 1024 * 1024 + 100))
+        # 3) Oversize image (> 20 MB) rejected without calling cloud
+        oversize = b"\x89PNG" + (b"\x00" * (20 * 1024 * 1024 + 100))
         r_big = self.client.post(
             "/api/extraction-jobs",
             data={"file": (io.BytesIO(oversize), "huge.png"), "cloudConsent": "true"},
         )
-        job_big = self._poll_until_done(r_big.json["jobId"])
-        self.assertEqual(job_big["state"], "failed")
-        self.assertIn("Max is 10 MB", job_big["error"])
+        self.assertEqual(r_big.status_code, 400)
+        self.assertNotIn("jobId", r_big.json)
+        self.assertIn("20 MB", r_big.json["error"])
 
     def test_cancelled_job_stops_cleanly_and_legacy_route_stays_local_only(self):
         entered = threading.Event()

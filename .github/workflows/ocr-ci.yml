@@ -18,7 +18,6 @@ jobs:
         working-directory: AksharBuddy/backend
     env:
       OCR_PROVIDER: local
-      AKSHARBUDDY_OCR_PIPELINE: legacy
       OCRSPACE_ENABLE_ENGINE3: "false"
     steps:
       - uses: actions/checkout@v4

@@ -91,6 +91,77 @@ class PreparedPage:
     is_blank: bool
 
 
+def remove_leaders(gray):
+    """Erase only repeated horizontal leaders between text regions.
+
+    Require text on both sides and several rows. Keep decimal points, ink
+    outside matched components and the original page for grid detection.
+    """
+    h, w = gray.shape
+    mask = (gray < 175).astype(np.uint8)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask)
+    if count > 50000:
+        return gray
+    rows = {}
+    matches = []
+    for idx, (x, y, width, height, _) in enumerate(stats[1:].tolist(), 1):
+        if max(width, height) <= max(3, w // 65) and .5 <= width/height <= 2:
+            center = y + height//2
+            # Resampling often shifts a dot centroid by one pixel.
+            anchor = next((v for v in (center, center-1, center+1) if v in rows), center)
+            rows.setdefault(anchor, []).append((x, width, idx))
+        elif .10*w <= width <= .70*w and height <= max(2, width/42):
+            # A detached rule with a label and a value. Connected grids
+            # never enter this path. Avoid touching underlined words.
+            gap = max(3, w//100)
+            band = mask[max(0,y-w//26):y+height+gap]
+            if (x > gap and band[:, :x-gap].any() and band[:, x+width+gap:].any()
+                    and not band[:-height-gap, x:x+width].any()):
+                matches.append((y, [idx]))
+    for y, dots in rows.items():
+        if len(dots) < 8:
+            continue
+        dots.sort()
+        first = 0
+        for i, (x, size, _) in enumerate(dots):
+            if i and not (dots[i-1][1] < x-dots[i-1][0] <= 6*max(size, dots[i-1][1])):
+                first = i
+            if i-first < 7 or x-dots[first][0] < .07*w:
+                continue
+            if i+1 < len(dots) and size < dots[i+1][0]-x <= 6*max(size, dots[i+1][1]):
+                continue
+            run = dots[first:i+1]
+            steps = np.diff([d[0] for d in run])
+            if steps.std() > .22*steps.mean():
+                continue
+            band = mask[max(0,y-8*size):y+3*size]
+            if band[:, :run[0][0]].any() and band[:, x+size:].any():
+                matches.append((y, [d[2] for d in run]))
+    if len({y for y, _ in matches}) < 2:
+        return gray
+    drop = np.zeros(count, dtype=bool)
+    for _, ids in matches:
+        drop[ids] = True
+    cleaned = gray.copy()
+    cleaned[drop[labels]] = 255
+    return cleaned
+
+
+def _supports_skew(ink, angle):
+    """Check within strips so staggered columns cannot vote for a false tilt."""
+    votes = []
+    for part in np.array_split(ink, 4, axis=1):
+        if np.count_nonzero(part) < .008 * part.size:
+            continue
+        h, w = part.shape
+        mat = cv2.getRotationMatrix2D((w/2, h/2), angle, 1.0)
+        view = cv2.warpAffine(part, mat, (w,h), flags=cv2.INTER_NEAREST)
+        def score(a):
+            return np.square(np.count_nonzero(a, axis=1)).sum()
+        votes.append(score(view) >= .99 * score(part))
+    return not votes or sum(votes) >= len(votes)/2
+
+
 def deskew_with_transform(image_rgb: np.ndarray) -> tuple[np.ndarray, AffineTransform]:
     """Conservative projection deskew returning both image and invertible transform."""
     gray = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2GRAY)
@@ -132,6 +203,9 @@ def deskew_with_transform(image_rgb: np.ndarray) -> tuple[np.ndarray, AffineTran
             best_idx = None
     # Require strong confidence before rotating so clean pages stay untouched.
     if best_idx is not None and (abs(angle) < 2 or abs(angle) == 12 or scores[best_idx] < scores[12] * 1.30):
+        return image_rgb, AffineTransform.identity()
+
+    if best_idx is not None and not _supports_skew(ink, angle):
         return image_rgb, AffineTransform.identity()
 
     src_h, src_w = image_rgb.shape[:2]

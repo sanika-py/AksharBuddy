@@ -202,7 +202,24 @@ def _try_columns_region(
 
     groups = partition(words)
     if len(groups) == 1:
-        return None
+        # Independently spaced columns need not share any baselines.
+        # Look for a full-height empty strip between two prose regions.
+        ordered = sorted(words, key=lambda w: w["left"])
+        edge = 0
+        for i, word in enumerate(ordered):
+            if word["left"] - edge >= max(height*2, image_width*.045) and i:
+                sides = [ordered[:i], ordered[i:]]
+                banks = [cluster_rows(side) for side in sides]
+                if all(len(bank) >= 4 and statistics.median(len(line["words"])
+                       for line in bank) >= 3 for bank in banks):
+                    overlap = min(bank[-1]["bottom"] for bank in banks) - max(
+                        bank[0]["top"] for bank in banks)
+                    if overlap >= 3*height:
+                        groups = sides
+                        break
+            edge = max(edge, word["left"] + word["width"])
+        if len(groups) == 1:
+            return None
     return {"type": "columns", "columns": [
         [row["text"] for row in cluster_rows(group)] for group in groups
     ]}

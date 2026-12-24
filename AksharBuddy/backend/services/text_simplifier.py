@@ -557,8 +557,9 @@ class TextSimplifierService:
                     candidates = self._generate_candidates(seg_text, language)
                     candidate, truncated = candidates[0]
                     val = validator.validate(seg_text, candidate, language, truncated=truncated)
-                    # Only reconsider a copy. Never bypass a failed safety check.
-                    if val.reason == "unchanged":
+                    # A low similarity score applies to one beam only. Each
+                    # alternative must independently pass every safety check.
+                    if val.reason in {"unchanged", "below_similarity_threshold"}:
                         for alternative, cut in candidates[1:]:
                             if time.perf_counter() > deadline:
                                 raise InferenceTimeoutError("Simplification timed out during validation.")

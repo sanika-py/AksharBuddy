@@ -17,7 +17,7 @@ import numpy as np
 
 from modules import ocr as legacy_ocr
 
-from .image_quality import PreparedPage, prepare_page
+from .image_quality import PreparedPage, prepare_page, remove_leaders
 from .ruled_table import detect_local_grids, retry_uncertain_cells
 from .selective_retry import _check_cancel_and_budget, verify_tesseract_language_pack
 from .selective_retry import DEFAULT_MAX_CROPS, RetryOutcome, run_selective_crop_retries
@@ -233,6 +233,9 @@ def recognize_with_selective_retries(
     plan = (page.grid or {}).get("columnCuts")
     first_psm = 6 if page.grid else 3
     image = page.ocr_gray
+    if not page.grid and first_pass_fn is None:
+        image = remove_leaders(image)
+    retry_image = image
     scale = 1
     if max(image.shape) < 900 and first_pass_fn is None:
         # Work at a readable scale for thumbnail scans, then restore the
@@ -280,7 +283,7 @@ def recognize_with_selective_retries(
         max_crops = 0
 
     return run_selective_crop_retries(
-        page.ocr_gray,
+        retry_image,
         first_detections,
         language,
         recognize_crop_fn=run_crop,

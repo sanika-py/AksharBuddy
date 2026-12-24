@@ -114,8 +114,24 @@ def deskew_with_transform(image_rgb: np.ndarray) -> tuple[np.ndarray, AffineTran
 
     best_idx = int(np.argmax(scores))
     angle = best_idx - 12
+    # Dense schedules can lose every vertical divider at a one-degree
+    # tilt. Require a family of long parallel lines before fine deskew.
+    if abs(angle) < 2 and min(h, w) >= 160:
+        def rule_count(degrees):
+            rotation = cv2.getRotationMatrix2D((w / 2, h / 2), degrees, 1)
+            view = cv2.warpAffine(small, rotation, (w, h), borderValue=255)
+            rules = cv2.morphologyEx((view < 205).astype(np.uint8), cv2.MORPH_OPEN,
+                                     np.ones((1, w // 12), np.uint8))
+            active = rules.mean(axis=1) > .45
+            return int(np.count_nonzero(active[1:] & ~active[:-1]))
+
+        baseline = rule_count(0)
+        count, tilt = max((rule_count(i / 4), i / 4) for i in (-6,-5,-4,-3,-2,2,3,4,5,6))
+        if count >= max(8, baseline * 1.5):
+            angle = tilt
+            best_idx = None
     # Require strong confidence before rotating so clean pages stay untouched.
-    if abs(angle) < 2 or abs(angle) == 12 or scores[best_idx] < scores[12] * 1.30:
+    if best_idx is not None and (abs(angle) < 2 or abs(angle) == 12 or scores[best_idx] < scores[12] * 1.30):
         return image_rgb, AffineTransform.identity()
 
     src_h, src_w = image_rgb.shape[:2]

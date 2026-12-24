@@ -281,13 +281,27 @@ def analyze_regions_v1(
 
     if grid and grid.get("columnCuts"):
         top, cuts = grid["bodyTop"], grid["columnCuts"]
-        before = [w for w in tagged if w["top"] + w["height"] / 2 < top]
-        blocks = _classify_non_table_segment(cluster_rows(before), image_width)
+        def in_body(word):
+            cx = word["left"] + word["width"] / 2
+            start = grid.get("sidebarTop", top) if cx < cuts[1] else top
+            return word["top"] + word["height"] / 2 >= start
+
+        before = [w for w in tagged if not in_body(w)]
+        def band_lines(words):
+            # Tesseract already separated rows within each column. Geometric
+            # clustering can interleave touching Devanagari ascenders.
+            groups = {}
+            for word in words:
+                groups.setdefault(word["lineKey"], []).append(word)
+            return [" ".join(w["text"] for w in sorted(row, key=lambda a: a["left"]))
+                    for row in groups.values()]
+
+        blocks = [{"type": "paragraph", "text": "\n".join(band_lines(before))}] if before else []
         columns = []
         for left, right in zip(cuts, cuts[1:]):
-            words = [w for w in tagged if w["top"] + w["height"] / 2 >= top
+            words = [w for w in tagged if in_body(w)
                      and left <= w["left"] + w["width"] / 2 < right]
-            lines = [r["text"] for r in cluster_rows(words)]
+            lines = band_lines(words)
             if lines:
                 columns.append(lines)
         if columns:

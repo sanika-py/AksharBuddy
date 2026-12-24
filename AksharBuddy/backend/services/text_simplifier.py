@@ -416,7 +416,10 @@ class TextSimplifierService:
                 continue
 
             trial = f"{current} {sentence}".strip() if current else sentence
-            if self._count_input_tokens(trial, language) <= max_input_length:
+            # Dense sentences should not invalidate unrelated neighbours.
+            if (not current or max(len(current.split()), len(sentence.split())) < 24) and (
+                self._count_input_tokens(trial, language) <= max_input_length
+            ):
                 current = trial
             else:
                 if current:

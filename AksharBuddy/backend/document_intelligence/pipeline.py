@@ -76,7 +76,21 @@ def _article_bands(gray):
         if top:
             band = ink[top : top + max(4, h // 24)].mean(axis=1)
             top += int(band.argmin())
-        return {"bodyTop": top, "columnCuts": edges}
+        plan = {"bodyTop": top, "columnCuts": edges}
+        # A sidebar may begin directly under the masthead while a standfirst
+        # spans the other columns. Find the white break above that sidebar.
+        if top >= 40:
+            quiet = np.flatnonzero(ink[:top, :cuts[0]].mean(axis=1) < .025)
+            quiet = quiet[(quiet > .16 * top) & (quiet < .6 * top)]
+            if quiet.size:
+                breaks = np.split(quiet, np.flatnonzero(np.diff(quiet) > 1) + 1)
+                gap = max(breaks, key=len)
+                split = int(gap[len(gap)//2])
+                if (ink[split:top, cuts[0]-1:cuts[0]+2].mean() < .02
+                        and ink[split:top, :cuts[0]].mean() > .08
+                        and ink[split:top, cuts[-1]-2:cuts[-1]+2].mean() > .06):
+                    plan["sidebarTop"] = split
+        return plan
     return None
 
 
@@ -84,18 +98,60 @@ def _read_bands(image, plan, run_first, language, scale):
     top = plan["bodyTop"] * scale
     edges = [x * scale for x in plan["columnCuts"]]
     regions = [(left, top, right, image.shape[0]) for left, right in zip(edges, edges[1:])]
-    if top:
+    if "sidebarTop" in plan:
+        split = plan["sidebarTop"] * scale
+        regions[0] = (0, split, edges[1], image.shape[0])
+        # Exclude an illustration only if its entire column is densely
+        # filled and a white gutter separates it from the spanning text.
+        start = edges[1]
+        panel = image[split:top, start:edges[2]]
+        if (panel < 180).mean() > .55 and (panel[:, -scale:] < 180).mean() < .08:
+            start = edges[2]
+        regions[:0] = [(0, 0, image.shape[1], split), (start, split, image.shape[1], top)]
+    elif top:
         regions.insert(0, (0, 0, image.shape[1], top))
     words = []
     for i, (left, y, right, bottom) in enumerate(regions):
-        for word in run_first(image[y:bottom, left:right], language, 6):
+        margin = 4 * scale
+        padded = cv2.copyMakeBorder(image[y:bottom, left:right], margin, margin,
+                                    margin, margin, cv2.BORDER_CONSTANT, value=255)
+        for word in run_first(padded, language, 6):
             word.update(
-                left=word["left"] + left,
-                top=word["top"] + y,
+                left=max(0, word["left"] - margin) + left,
+                top=max(0, word["top"] - margin) + y,
                 lineKey=(i, word["lineKey"]),
                 order=len(words),
             )
             words.append(word)
+    return words
+
+
+def _read_section_labels(gray, words, run_first, language, scale, limit):
+    """Recover reversed type inside repeated dark, wide heading boxes."""
+    regions = cv2.connectedComponentsWithStats((gray < 60).astype(np.uint8))[2][1:]
+    boxes = [(int(x), int(y), int(w), int(h)) for x,y,w,h,area in regions
+             if 2.5*h <= w <= 10*h and h >= 9 and .48 < area/(w*h) < .94
+             and w >= .10*gray.shape[1]]
+    if not 2 <= len(boxes) <= min(6, limit):
+        return words
+    for x,y,w,h in boxes:
+        if any(re.search(r"[$₹]\d", a["text"]) and
+               y <= (a["top"] + a["height"]/2)/scale < y+h for a in words):
+            continue
+        dx, dy = max(1, h//3), max(1, h//7)
+        crop = 255-gray[y+dy:y+h-dy, x+dx:x+w-dx]
+        zoom = max(1, min(4, 48//crop.shape[0]))
+        label = run_first(cv2.resize(crop, None, fx=zoom, fy=zoom), language, 7)
+        if not label or not all(a["confidence"] >= 55 and a["text"].isalpha() for a in label):
+            continue
+        words = [a for a in words if not (
+            y <= (a["top"] + a["height"]/2)/scale < y+h and
+            x-w/2 <= (a["left"] + a["width"]/2)/scale < x+1.5*w)]
+        for a in label:
+            for key, offset in (("left", x+dx), ("top", y+dy), ("width", 0), ("height", 0)):
+                a[key] = round((offset+a[key]/zoom)*scale)
+            a["lineKey"] = ("section", y)
+            words.append(a)
     return words
 
 
@@ -116,10 +172,15 @@ def _menu_pass(page, detections, language, run_first, scale):
     muted[(mask > 0) | (muted < 40)] = 235
     view = cv2.resize(muted, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
     alternative = run_first(view, language, 6)
+    def name_quality(words):
+        letters = [w for w in words if w["text"].strip(".").isalpha() and len(w["text"]) >= 3]
+        return sum(w["confidence"] >= 65 for w in letters) - sum(
+            w["confidence"] < 35 for w in words
+        )
+
     if prices(alternative) < original or (
         prices(alternative) == original
-        and sum(w["confidence"] < 35 for w in alternative)
-        >= sum(w["confidence"] < 35 for w in detections)
+        and name_quality(alternative) <= name_quality(detections)
     ):
         return None
     # Retain large, confident title words outside the item rows.
@@ -173,7 +234,7 @@ def recognize_with_selective_retries(
     first_psm = 6 if page.grid else 3
     image = page.ocr_gray
     scale = 1
-    if (not page.grid or plan) and max(image.shape) < 900 and first_pass_fn is None:
+    if max(image.shape) < 900 and first_pass_fn is None:
         # Work at a readable scale for thumbnail scans, then restore the
         # coordinate system used by grid detection and the crop recognizer.
         scale = min(3, 1800 // max(image.shape))
@@ -185,15 +246,24 @@ def recognize_with_selective_retries(
         else run_first(image, language, first_psm)
     )
     if not page.grid and first_pass_fn is None and max_crops > 0:
+        label_limit = max_crops
         menu = _menu_pass(page, first_detections, language, run_first, scale)
         if menu:
             first_detections = menu
             # Do not reintroduce decorative pixels from the unmasked page.
             max_crops = 0
+        if language == "en" and sum(bool(re.search(r"[$₹]\d", a["text"])) for a in first_detections) >= 3:
+            first_detections = _read_section_labels(
+                page.gray, first_detections, run_first, language, scale, label_limit
+            )
     if scale != 1:
         for word in first_detections:
             for key in ("left", "top", "width", "height"):
                 word[key] = max(int(key in ("width", "height")), round(word[key] / scale))
+
+    # A page-wide retry can cross a confirmed gutter or grid line.
+    if plan:
+        max_crops = 0
 
     # Tables get first claim on the shared page retry budget.
     for grid in (page.grid or {}).get("regions", []):
@@ -206,6 +276,8 @@ def recognize_with_selective_retries(
             max_crops=max_crops,
         )
         max_crops -= used
+    if page.grid and page.grid.get("regions"):
+        max_crops = 0
 
     return run_selective_crop_retries(
         page.ocr_gray,

@@ -16,6 +16,13 @@ _PHRASES = {
         ("the commencement of", "the start of"),
         ("the conclusion of", "the end of"),
         ("examination period", "exam period"),
+        ("does not entail", "does not mean"),
+        ("an abdication of", "giving up"),
+        ("render it intelligible", "make it understandable"),
+        ("conflates", "confuses"),
+        ("due to the fact that", "because"),
+        ("in the absence of", "without"),
+        ("prior to the start of", "before the start of"),
         ("laboratory", "lab"),
     ),
     "hi": (
@@ -43,7 +50,8 @@ def alternatives(source: str, language: str):
     """Try a combined rewrite, then at most two individual changes."""
     if re.search(r'https?://|www\.|[|₹$€£“”"‘’]', source, re.I):
         return
-    combined = source
+    # Split a strong contrast only when the second clause has a subject.
+    combined = re.sub(r"; rather, (?=it |they |we |he |she )", ". Instead, ", source) if language == "en" else source
     singles = []
     for phrase, replacement in _PHRASES.get(language, ()):
         # Whitespace/punctuation boundaries avoid splitting Devanagari marks.
@@ -52,5 +60,5 @@ def alternatives(source: str, language: str):
         if changed != source:
             singles.append(changed)
             combined = pattern.sub(replacement, combined)
-    if singles:
+    if combined != source:
         yield from dict.fromkeys([combined, *singles[:2]])

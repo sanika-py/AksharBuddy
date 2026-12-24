@@ -20,7 +20,7 @@ from .image_quality import enhance_uncertain_crop, map_crop_detection_to_page
 from .menu_parser import cluster_rows, normalize_digits_copy
 
 
-_CURRENCY_OR_PERCENT_RE = re.compile(r"(?:₹|rs\.?|inr|%|\d+[.,]\d+)", re.IGNORECASE)
+_CURRENCY_OR_PERCENT_RE = re.compile(r"(?:₹|\b(?:rs\.?|inr)(?=\s|\d|$)|%|\d+[.,]\d+)", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -76,6 +76,11 @@ def detect_local_grids(gray: np.ndarray) -> list[dict[str, Any]]:
         sub_h = horizontal[gy : gy + gh, gx : gx + gw]
         sub_v = vertical[gy : gy + gh, gx : gx + gw]
 
+        # Ignore nested or disconnected borders in this component's box.
+        component = _labels[gy:gy+gh, gx:gx+gw] == label
+        sub_h = np.where(component, sub_h, 0)
+        sub_v = np.where(component, sub_v, 0)
+
         # Local line projections relative to the connected region (not whole page).
         y_occ = sub_h.sum(axis=1) > (gw * 255 * 0.45)
         x_occ = sub_v.sum(axis=0) > (gh * 255 * 0.35)
@@ -83,6 +88,14 @@ def detect_local_grids(gray: np.ndarray) -> list[dict[str, Any]]:
         x_local = _group_positions(x_occ)
 
         if len(x_local) < 3 or len(y_local) < 3:
+            continue
+
+        # Repeated aligned stems can mimic a column. Require the divider
+        # to reach at least two independent horizontal rules.
+        x_local = [x for x in x_local if sum(
+            sub_v[max(0,y-3):y+4, max(0,x-2):x+3].any() for y in y_local
+        ) >= 2]
+        if len(x_local) < 3:
             continue
 
         # A photograph or a dark background can connect broad bands of

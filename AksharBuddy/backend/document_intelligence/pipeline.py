@@ -18,6 +18,7 @@ import numpy as np
 from modules import ocr as legacy_ocr
 
 from .image_quality import PreparedPage, prepare_page, remove_leaders
+from .photo import article_under_rule, small_print_scale
 from .ruled_table import detect_local_grids, retry_uncertain_cells
 from .selective_retry import _check_cancel_and_budget, verify_tesseract_language_pack
 from .selective_retry import DEFAULT_MAX_CROPS, RetryOutcome, run_selective_crop_retries
@@ -237,6 +238,10 @@ def recognize_with_selective_retries(
         image = remove_leaders(image)
     retry_image = image
     scale = 1
+    if first_pass_fn is None and max(image.shape) >= 900:
+        scale = small_print_scale(image)
+        if scale > 1:
+            image = cv2.resize(image, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
     if max(image.shape) < 900 and first_pass_fn is None:
         # Work at a readable scale for thumbnail scans, then restore the
         # coordinate system used by grid detection and the crop recognizer.
@@ -309,7 +314,7 @@ def extract_document_layout_v1(
     def grids(gray):
         regions = detect_local_grids(gray)
         if not regions:
-            return _article_bands(gray)
+            return article_under_rule(gray) or _article_bands(gray)
         return {**regions[0], "regions": regions}
 
     page = prepare_page(image_input, detect_grid_fn=grids, remove_lines_fn=_erase_rules)

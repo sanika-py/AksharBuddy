@@ -15,6 +15,8 @@ import numpy as np
 from PIL import Image, ImageOps
 
 
+from .photo import flatten_page, normalize_light, suppress_patterns
+
 MAX_PAGE_SIDE = 2400
 BLANK_PAGE_STD = 5.0
 
@@ -34,16 +36,22 @@ class AffineTransform:
 
     @classmethod
     def from_matrix(cls, matrix: np.ndarray, angle_degrees: float = 0.0) -> "AffineTransform":
-        fwd = np.asarray(matrix, dtype=np.float64).reshape(2, 3)
-        inv = cv2.invertAffineTransform(fwd)
+        fwd = np.asarray(matrix, dtype=np.float64).reshape(-1, 3)
+        inv = np.linalg.inv(fwd) if fwd.shape == (3, 3) else cv2.invertAffineTransform(fwd)
         return cls(forward=fwd, inverse=inv, angle_degrees=angle_degrees)
 
     def map_point_forward(self, x: float, y: float) -> tuple[float, float]:
+        if self.forward.shape == (3, 3):
+            u, v, z = self.forward @ [x, y, 1.]
+            return float(u/z), float(v/z)
         nx = float(self.forward[0, 0] * x + self.forward[0, 1] * y + self.forward[0, 2])
         ny = float(self.forward[1, 0] * x + self.forward[1, 1] * y + self.forward[1, 2])
         return nx, ny
 
     def map_point_inverse(self, x: float, y: float) -> tuple[float, float]:
+        if self.inverse.shape == (3, 3):
+            u, v, z = self.inverse @ [x, y, 1.]
+            return float(u/z), float(v/z)
         nx = float(self.inverse[0, 0] * x + self.inverse[0, 1] * y + self.inverse[0, 2])
         ny = float(self.inverse[1, 0] * x + self.inverse[1, 1] * y + self.inverse[1, 2])
         return nx, ny
@@ -239,8 +247,13 @@ def prepare_page(image_input: Any, *, detect_grid_fn=None, remove_lines_fn=None)
     image.thumbnail((MAX_PAGE_SIDE, MAX_PAGE_SIDE), Image.Resampling.LANCZOS)
     original_rgb = np.array(image.convert("RGB"))
 
-    working_rgb, transform = deskew_with_transform(original_rgb)
-    gray = cv2.cvtColor(working_rgb, cv2.COLOR_RGB2GRAY)
+    flat, projection = flatten_page(original_rgb)
+    if projection is None:
+        working_rgb, transform = deskew_with_transform(original_rgb)
+    else:
+        working_rgb = flat
+        transform = AffineTransform.from_matrix(projection)
+    gray = normalize_light(cv2.cvtColor(working_rgb, cv2.COLOR_RGB2GRAY))
     is_blank = float(np.std(gray)) <= BLANK_PAGE_STD
 
     grid = None
@@ -250,6 +263,8 @@ def prepare_page(image_input: Any, *, detect_grid_fn=None, remove_lines_fn=None)
         if grid is not None and remove_lines_fn is not None:
             ocr_gray = remove_lines_fn(gray, grid)
 
+    if not grid and not is_blank:
+        ocr_gray = suppress_patterns(gray)
     return PreparedPage(
         original_rgb=original_rgb,
         working_rgb=working_rgb,

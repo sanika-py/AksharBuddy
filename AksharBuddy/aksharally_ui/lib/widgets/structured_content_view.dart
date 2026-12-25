@@ -74,6 +74,14 @@ class StructuredContentView extends StatelessWidget {
         return _buildColumns(block);
       case 'section':
         return _buildSection(block);
+      case 'centered_group':
+        return _buildCenteredGroup(block);
+      case 'key_value':
+        return _buildKeyValue(block);
+      case 'list':
+        return _buildList(block);
+      case 'footer_group':
+        return _buildFooterGroup(block);
       default:
         return _text(block['text'] as String? ?? '', style: _bodyStyle);
     }
@@ -298,6 +306,113 @@ class StructuredContentView extends StatelessWidget {
           _text(lines[index], style: _bodyStyle),
         ],
       ],
+    );
+  }
+
+  Widget _buildCenteredGroup(Map<String, dynamic> block) {
+    final lines =
+        (block['lines'] as List?)
+            ?.map((line) => line?.toString() ?? '')
+            .where((line) => line.isNotEmpty)
+            .toList() ??
+        const <String>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        for (var i = 0; i < lines.length; i++) ...[
+          if (i > 0) const SizedBox(height: 6),
+          _text(
+            lines[i],
+            style: _bodyStyle.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildKeyValue(Map<String, dynamic> block) {
+    final items =
+        (block['items'] as List?)
+            ?.whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList() ??
+        const <Map<String, dynamic>>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              _text(
+                '${items[i]['key'] ?? ''}:',
+                style: _bodyStyle.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: AppTheme.primaryBlue,
+                ),
+              ),
+              _text(items[i]['value']?.toString() ?? '', style: _bodyStyle),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildList(Map<String, dynamic> block) {
+    final items =
+        (block['items'] as List?)
+            ?.map((e) => e?.toString() ?? '')
+            .where((e) => e.isNotEmpty)
+            .toList() ??
+        const <String>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(height: 6),
+          Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: _text(items[i], style: _bodyStyle),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildFooterGroup(Map<String, dynamic> block) {
+    final lines =
+        (block['lines'] as List?)
+            ?.map((e) => e?.toString() ?? '')
+            .where((e) => e.isNotEmpty)
+            .toList() ??
+        const <String>[];
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+      decoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(
+            color: AppTheme.primaryBlue.withValues(alpha: 0.45),
+            width: 3,
+          ),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < lines.length; i++) ...[
+            if (i > 0) const SizedBox(height: 4),
+            _text(
+              lines[i],
+              style: _bodyStyle.copyWith(
+                fontWeight: i == 0 ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

@@ -37,6 +37,8 @@ dependencies:
 
   http: ^1.2.0
   image_picker: ^1.0.7
+  google_mlkit_text_recognition: 0.16.0
+  image: ^4.5.4
   cupertino_icons: ^1.0.8
   flutter_tts: ^3.8.5
   file_picker: ^8.0.0

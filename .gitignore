@@ -1,4 +1,15 @@
 AksharBuddy.apk
+*.apk
+.env
+**/.env
+local-logs/
+AksharBuddy/aksharally_ui/test/failures/
+**/__pycache__/
+*.pyc
+**/.venv/
+**/key.properties
+*.jks
+*.keystore
 AksharBuddy/backend/models/aksharbuddy-indicbart/model.safetensors
 AksharBuddy/backend/models/aksharbuddy-indicbart-v2/
 AksharBuddy/backend/models/**/*.safetensors

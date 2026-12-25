@@ -4,8 +4,13 @@ import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
 
 import '../models/format_result.dart';
+import '../models/layout/layout_models.dart';
 import '../widgets/buddy_brand.dart';
 import '../services/api_service.dart';
+import '../services/formatting/local_formatter.dart';
+import '../services/ocr/local_ocr_pipeline.dart';
+import '../services/ocr/ocr_router.dart';
+import '../services/reconstruction/edit_reconciler.dart';
 import '../theme/app_settings.dart';
 import 'output_screen.dart';
 import 'ocr_review_screen.dart';
@@ -236,24 +241,48 @@ class _ReadingScreenState extends State<ReadingScreen> {
       }
       final token = ApiCancellationToken();
       _cancelToken = token;
+      final bool useLocalMlkit = await OcrRouter.shouldUseLocalMlkit(file);
       final FormatResult result;
       try {
-        result = await ApiService.processImage(
-          file,
-          language: _language,
-          profile: _profile,
-          cloudConsent: AppSettings.cloudOcrConsent,
-          cancelToken: token,
-          onProgress: (stage) {
-            if (mounted) setState(() => _stage = stage);
-          },
-        );
+        if (useLocalMlkit) {
+          result = await LocalOcrPipeline.process(
+            file: file,
+            language: _language,
+            profile: _profile,
+            cancelToken: token,
+            onProgress: (stage) {
+              if (mounted && seq == _requestSequence) {
+                setState(() => _stage = stage);
+              }
+            },
+          );
+        } else {
+          result = await ApiService.processImage(
+            file,
+            language: _language,
+            profile: _profile,
+            cloudConsent: AppSettings.cloudOcrConsent,
+            cancelToken: token,
+            onProgress: (stage) {
+              if (mounted && seq == _requestSequence) {
+                setState(() => _stage = stage);
+              }
+            },
+          );
+        }
       } finally {
         if (identical(_cancelToken, token)) {
           _cancelToken = null;
         }
       }
-      if (!mounted) return;
+      if (!mounted || seq != _requestSequence) return;
+      if (token.isCancelled) {
+        setState(() {
+          _isLoading = false;
+          _error = 'Reading cancelled.';
+        });
+        return;
+      }
       final reviewed = await Navigator.push<String>(
         context,
         MaterialPageRoute(
@@ -264,20 +293,46 @@ class _ReadingScreenState extends State<ReadingScreen> {
           ),
         ),
       );
-      if (!mounted) return;
+      if (!mounted || seq != _requestSequence) return;
       if (reviewed == null) {
         setState(() => _isLoading = false);
         return;
       }
       original = reviewed;
-      // Coordinates and block boundaries are stale after a manual edit.
+      final rawLayoutJson = result.ocrGeometry?['layoutDocument'];
+      final originalLayout = rawLayoutJson is Map
+          ? LayoutDocument.fromJson(Map<String, dynamic>.from(rawLayoutJson))
+          : null;
+      final reconciled = EditReconciler.reconcile(
+        reviewedText: reviewed,
+        originalLayout: originalLayout,
+      );
+
       if (reviewed == result.rawText.trim()) {
         reviewedStructure = result.structuredContent;
+      } else if (reconciled.structurePreserved) {
+        reviewedStructure = reconciled.updatedStructuredContent;
       }
-      if (_mode == _ProcessMode.formatOnly &&
-          reviewed == result.rawText.trim()) {
-        _push(OutputScreen(language: _language, initialFormatResult: result));
-        return;
+      if (_mode == _ProcessMode.formatOnly) {
+        if (reviewed == result.rawText.trim()) {
+          _push(OutputScreen(language: _language, initialFormatResult: result));
+          return;
+        }
+        if (useLocalMlkit) {
+          final editedResult = LocalFormatter.formatToResult(
+            rawText: reconciled.authoritativeText,
+            profile: _profile,
+            sourceType: result.sourceType,
+            structuredContent: reconciled.structurePreserved
+                ? reconciled.updatedStructuredContent
+                : null,
+            ocrMetadata: result.ocrMetadata,
+          );
+          _push(
+            OutputScreen(language: _language, initialFormatResult: editedResult),
+          );
+          return;
+        }
       }
     }
     if (_mode == _ProcessMode.simplifyFormat && mounted) {
@@ -286,16 +341,33 @@ class _ReadingScreenState extends State<ReadingScreen> {
     var display = original;
     Map<String, dynamic>? simplifiedStructure;
     if (_mode == _ProcessMode.simplifyFormat) {
-      if (reviewedStructure != null) {
-        final result = await ApiService.simplifyStructuredText(
-          original,
-          reviewedStructure,
-          language: _language,
-        );
-        display = result.formattedText;
-        simplifiedStructure = result.structuredContent;
-      } else {
-        display = await ApiService.simplifyText(original, language: _language);
+      try {
+        if (reviewedStructure != null) {
+          final result = await ApiService.simplifyStructuredText(
+            original,
+            reviewedStructure,
+            language: _language,
+          );
+          display = result.formattedText;
+          simplifiedStructure = result.structuredContent;
+        } else {
+          display = await ApiService.simplifyText(original, language: _language);
+        }
+      } catch (e) {
+        // Preserve extracted/reviewed OCR text if simplification fails on a
+        // scanned/uploaded document; for typed text, keep it in the editor.
+        if (_tab == ReadingTab.type) rethrow;
+        display = original;
+        simplifiedStructure = reviewedStructure;
+        if (mounted && seq == _requestSequence) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Could not simplify right now. Showing your scanned text instead.',
+              ),
+            ),
+          );
+        }
       }
     }
     if (!mounted || seq != _requestSequence) return;

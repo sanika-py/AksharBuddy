@@ -76,6 +76,11 @@ class FormatResult {
   /// Kept nullable so older backend responses decode without changes.
   final OcrMetadata? ocrMetadata;
 
+  /// Optional template-independent on-device recognition geometry (page,
+  /// rawBlocks, blocks, lines, words, stable IDs, original & normalized boxes).
+  /// Kept separate from display formatting and never sent to simplification APIs.
+  final Map<String, dynamic>? ocrGeometry;
+
   /// Returns the raw OCR/extracted text if available, otherwise falls back
   /// to [processedText]. Use this as the input to local model simplification
   /// so the pipeline is OCR → Simplify → Format rather than
@@ -95,10 +100,12 @@ class FormatResult {
     this.originalText,
     this.structuredContent,
     this.ocrMetadata,
+    this.ocrGeometry,
   });
 
   factory FormatResult.fromJson(Map<String, dynamic> json) {
     final rawMeta = json['ocrMetadata'];
+    final rawGeom = json['ocrGeometry'];
     return FormatResult(
       processedText: json['processedText'] as String,
       profile: json['profile'] as String,
@@ -116,6 +123,9 @@ class FormatResult {
       ocrMetadata: rawMeta is Map
           ? OcrMetadata.fromJson(Map<String, dynamic>.from(rawMeta))
           : null,
+      ocrGeometry: rawGeom is Map
+          ? Map<String, dynamic>.from(rawGeom)
+          : null,
     );
   }
 
@@ -125,6 +135,8 @@ class FormatResult {
     Map<String, dynamic>? structuredContent,
     bool clearStructuredContent = false,
     OcrMetadata? ocrMetadata,
+    Map<String, dynamic>? ocrGeometry,
+    bool clearOcrGeometry = false,
   }) {
     return FormatResult(
       processedText: processedText ?? this.processedText,
@@ -141,6 +153,7 @@ class FormatResult {
           ? null
           : (structuredContent ?? this.structuredContent),
       ocrMetadata: ocrMetadata ?? this.ocrMetadata,
+      ocrGeometry: clearOcrGeometry ? null : (ocrGeometry ?? this.ocrGeometry),
     );
   }
 }

@@ -1,122 +1,100 @@
-# AksharBuddy — Local Wi-Fi Setup
+# AksharBuddy
 
-## 1. Keep the Project Folder Together
+AksharBuddy is a multilingual reading assistance application designed for individuals with dyslexia, supporting **English (`en`)**, **Hindi (`hi`)**, and **Marathi (`mr`)**.
 
-Do not separate the APK, backend, or scripts.
+It combines **on-device Android OCR** (Google ML Kit Latin + Devanagari with generalized geometry-based layout reconstruction), **local desktop document OCR fallback** (OpenCV + Tesseract `layout_v1`), and **local multilingual text simplification** (fine-tuned **IndicBART V2** with **multilingual MPNet** semantic validation).
 
-The folder should contain files such as:
+## Architecture Overview
 
-- `Start AksharBuddy.cmd`
-- `Setup AksharBuddy.ps1`
-- `Enable LAN Firewall.ps1`
-- `AksharBuddy.apk`
-- Backend files
+| Component | Stack | Role |
+|---|---|---|
+| Mobile Frontend | Flutter / Dart (`AksharBuddy/aksharally_ui/`) | Dyslexia-friendly reader, TTS with word highlighting, on-device ML Kit OCR, Generalized Layout V2 reconstruction, OCR review & edit reconciliation |
+| Local Backend | Python / Flask (`AksharBuddy/backend/`) | Fine-tuned IndicBART V2 simplification, MPNet semantic validation, PDF/DOCX extraction, local Tesseract `layout_v1` fallback |
+| On-Device OCR | Google ML Kit (`text-recognition` + `text-recognition-devanagari`) | Offline Android image OCR for English, Hindi, Marathi, and mixed-script documents (zero backend dependency for image OCR) |
+| Layout Engine | Generalized Layout V2 (`lib/services/layout/`) | Template-independent coordinate normalization, line grouping, column/grid reconstruction, reading order resolution, and word-ownership validation |
 
-This is a separate testing version. Do not modify the original `hadeel_major project`.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the complete architecture diagram and data flow.
 
-## 2. First-Time Setup
+## Prerequisites
 
-Connect the laptop to the internet.
+- **Windows 10/11** (backend host)
+- **Python 3.11+** with virtual environment (`AksharBuddy/backend/.venv`)
+- **Tesseract OCR** (`eng`, `hin`, `mar` language packs) for PDF/desktop fallback OCR
+- **Flutter SDK** + **Android SDK** + **JDK 17** (for building the Android APK)
+- **Local Model Weights** (excluded from Git via `.gitignore`):
+  - `AksharBuddy/backend/models/aksharbuddy-indicbart-v2/` (fine-tuned IndicBART V2 weights + SentencePiece tokenizer + `inference_config.json`)
+  - Local Hugging Face cache for `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` (for offline semantic validation)
 
-Open PowerShell inside the AksharBuddy folder and run:
+## Setup & Running Locally
+
+### 1. Backend First-Time Setup
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File ".\Setup AksharBuddy.ps1"
 ```
 
-This installs/checks the required backend and OCR dependencies.
+Create `AksharBuddy/backend/.env` locally if needed (never commit `.env` to Git). Default local offline operation uses `OCR_PROVIDER=local` and `AKSHARBUDDY_OCR_PIPELINE=layout_v1`.
 
-You normally need to do this only once.
+### 2. Allow Local Network Access (Windows Firewall)
 
-## 3. Connect Phone and Laptop
-
-Connect both devices to the **same Wi-Fi or hotspot**.
-
-Example:
-
-```text
-Laptop → Home Wi-Fi
-Phone  → Home Wi-Fi
-```
-
-Home Wi-Fi or a personal hotspot is recommended for testing.
-
-## 4. Set the Windows Network to Private
-
-Go to:
-
-**Settings → Network & Internet → Wi-Fi → Connected Network**
-
-Select:
-
-**Private Network**
-
-## 5. Allow the Backend Through Firewall
-
-If the phone cannot connect, open PowerShell as **Administrator** inside the project folder and run:
+Set your Wi-Fi network profile to **Private**, then run once as Administrator:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File ".\Enable LAN Firewall.ps1"
 ```
 
-This allows AksharBuddy to use port `5000` on the local network.
+### 3. Start the Local Backend
 
-Usually, this is required only once.
+Double-click `Start AksharBuddy.cmd` (or run `python run_local.py` inside `AksharBuddy/backend/`). Keep the window open when using **Simplify with AI** or PDF/DOCX extraction. The launcher prints your LAN URL (e.g., `http://192.168.x.x:5000`).
 
-## 6. Start AksharBuddy
+> **Note:** On Android, camera and gallery **image OCR runs completely on-device** via Google ML Kit and does not require the laptop backend. The laptop backend is required for **Simplify with AI** (IndicBART V2) and PDF/DOCX extraction.
 
-Double-click:
+### 4. Build & Install the Android APK
 
-```text
-Start AksharBuddy.cmd
+```powershell
+cd AksharBuddy\aksharally_ui
+flutter pub get
+flutter build apk --release
 ```
 
-Keep this window open while using the app.
+Install the generated APK on your Android device and, in **Settings → Laptop connection**, enter the LAN URL displayed by `Start AksharBuddy.cmd` and tap **Save and check connection**.
 
-The launcher will display an address similar to:
+## Running Tests
 
-```text
-http://192.168.29.68:5000
+### Flutter Tests & Static Analysis
+
+```powershell
+cd AksharBuddy\aksharally_ui
+flutter analyze --no-fatal-infos
+flutter test
 ```
 
-The IP address may change when you change Wi-Fi networks, so always use the address shown by the launcher.
+### Backend Tests & Offline OCR Benchmark
 
-## 7. Install the APK
-
-Transfer `AksharBuddy.apk` to the phone using Telegram, Quick Share, USB, Drive, or another method.
-
-Open the APK and install/update the app.
-
-If Android asks for permission to install from that source, allow it temporarily.
-
-## 8. Connect the App to the Laptop
-
-Open AksharBuddy on the phone.
-
-Go to:
-
-**Settings → Laptop connection**
-
-Enter the address shown by the laptop launcher, for example:
-
-```text
-http://192.168.29.68:5000
+```powershell
+cd AksharBuddy\backend
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+.\.venv\Scripts\python.exe scripts\benchmark_offline_ocr.py --markdown
 ```
 
-Then tap:
+### Live Backend + IndicBART V2 Verification
 
-**Save and check connection**
+With the backend running on `http://127.0.0.1:5000`:
 
-If the connection succeeds, AksharBuddy is ready to use.
+```powershell
+cd AksharBuddy\backend
+.\.venv\Scripts\python.exe scripts\verify_live_reader.py --live --model
+```
 
-## Daily Use
+## Known Limitations
 
-After the first-time setup, you normally only need to:
+- **IndicBART V2 simplification** runs on the local laptop backend (CPU inference takes ~1.2–2.0 s/sentence) and enforces a strict `0.97` semantic similarity threshold plus number/negation/name preservation guards; when a candidate fails validation, the original text is safely returned unchanged.
+- **PDF and DOCX extraction** still routes through the local laptop backend.
+- **Visual layout detection** currently uses the optimized geometry-based Layout V2 engine (`LayoutDetector` interface is ready for future learned layout models if ever needed).
 
-1. Connect the phone and laptop to the same Wi-Fi/hotspot.
-2. Double-click `Start AksharBuddy.cmd`.
-3. Keep the launcher window open.
-4. Open AksharBuddy on the phone.
-5. Update the Laptop Connection address if the IP has changed.
+## Documentation
 
-**USB is not required for normal use.**
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — End-to-end system architecture and runtime paths
+- [docs/FINAL_AUDIT.md](docs/FINAL_AUDIT.md) — Codebase audit, fixes, and cleanup summary
+- [docs/REGRESSION_REPORT.md](docs/REGRESSION_REPORT.md) — Flutter, backend, OCR, and live IndicBART V2 test results
+- [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) — Pre-release and GitHub submission checklist

@@ -1,11 +1,18 @@
 AksharBuddy.apk
 *.apk
+*.aab
 .env
 **/.env
+# Runtime logs
 local-logs/
 AksharBuddy/aksharally_ui/test/failures/
+AksharBuddy/aksharally_ui/.dart_tool/
+AksharBuddy/aksharally_ui/build/
 **/__pycache__/
 *.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
 **/.venv/
 **/key.properties
 *.jks

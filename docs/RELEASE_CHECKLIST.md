@@ -7,10 +7,7 @@
 - [x] Android APK artifacts (`*.apk`) and signing keystores (`*.jks`, `*.keystore`, `key.properties`) are NOT tracked in Git and are ignored by `.gitignore`.
 - [x] Python virtual environment (`AksharBuddy/backend/.venv/`) and `__pycache__/` are NOT tracked in Git.
 - [x] Personal Windows filesystem paths (`C:\Users\...`) removed from all source, test, and documentation files.
-- [ ] **Action before final Git commit:** Untrack pre-existing runtime logs from the Git index (without deleting local files) so they are not pushed to GitHub:
-  ```powershell
-  git rm --cached local-logs/backend.log local-logs/backend-error.log
-  ```
+- [x] Pre-existing runtime logs (`local-logs/backend.log`, `local-logs/backend-error.log`) untracked from Git index via `git rm --cached` while remaining intact locally and ignored by `.gitignore`.
 - [ ] **Review before push:** `AksharBuddy/aksharally_ui/lib/firebase_options.dart` is already tracked on `main` (standard FlutterFire client config); confirm with your team whether it should remain tracked for builds.
 
 ## 2. Build & Automated Test Verification

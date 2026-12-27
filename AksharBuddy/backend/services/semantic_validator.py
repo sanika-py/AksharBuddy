@@ -1,4 +1,4 @@
-"""Local semantic validation and conservative safety checks for IndicBART V2.
+"""Local semantic validation and conservative safety checks for IndicBART V5.1.
 
 Uses a locally cached SentenceTransformer model
 (default: sentence-transformers/paraphrase-multilingual-mpnet-base-v2)

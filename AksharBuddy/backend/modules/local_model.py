@@ -1,4 +1,4 @@
-"""Local IndicBART V2 inference adapter: no cloud generation or API fallback."""
+"""Local IndicBART V5.1 inference adapter: no cloud generation or API fallback."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ MODEL_DIR = resolve_model_dir(DEFAULT_MODEL_DIR)
 
 
 def _load():
-    """Load the local IndicBART V2 model once (compatibility hook for tests)."""
+    """Load the local IndicBART V5.1 model once (compatibility hook for tests)."""
     get_text_simplifier().load()
 
 
@@ -57,7 +57,7 @@ def _validate_output(original, candidate, language):
 
 
 def process_text_detailed(text: str, language: str = "en") -> SimplificationResult:
-    """Run IndicBART V2 simplification with semantic validation and full metadata."""
+    """Run IndicBART V5.1 simplification with semantic validation and full metadata."""
     if language not in ("en", "hi", "mr"):
         raise ValueError("Choose English, Hindi or Marathi.")
     if not isinstance(text, str) or not text.strip():
@@ -81,7 +81,7 @@ def process_text_detailed(text: str, language: str = "en") -> SimplificationResu
 
 
 def process_text(text: str, language: str = "en") -> str:
-    """Simplify text using local IndicBART V2 and return the validated string."""
+    """Simplify text using local IndicBART V5.1 and return the validated string."""
     if language not in ("en", "hi", "mr"):
         raise ValueError("Choose English, Hindi or Marathi.")
     if not isinstance(text, str) or not text.strip():

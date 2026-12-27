@@ -1,10 +1,10 @@
-"""AksharBuddy IndicBART V2 local text simplification service.
+"""AksharBuddy IndicBART V5.1 local text simplification service.
 
-Loads the fine-tuned local IndicBART V2 checkpoint once per worker, preserves
-exact training preprocessing and generation configuration from
+Loads the verified local IndicBART V5.1 Epoch 1 checkpoint once per worker,
+preserves exact training preprocessing and generation configuration from
 ``inference_config.json``, performs token-aware long-text segmentation without
-silent truncation, and validates every generated segment through the local
-``SemanticValidator`` before returning it.
+silent truncation, and validates every generated segment through deterministic
+guards and the local ``SemanticValidator`` before returning it.
 
 Never downloads pretrained weights as a replacement and never calls external
 inference APIs.
@@ -35,13 +35,13 @@ from services.semantic_validator import (
 logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL_DIR = (
-    Path(__file__).resolve().parents[1] / "models" / "aksharbuddy-indicbart-v2"
+    Path(__file__).resolve().parents[1] / "models" / "indicbart-v51-epoch1"
 )
 
 DEFAULT_TASK_PREFIXES = {
-    "en": "Simplify the following text: ",
-    "hi": "इस पाठ को सरल बनाएं: ",
-    "mr": "हा मजकूर सोपा करा: ",
+    "en": "",
+    "hi": "",
+    "mr": "",
 }
 
 DEFAULT_LANGUAGE_TOKENS = {
@@ -76,7 +76,7 @@ _DOT_PLACEHOLDER = "\uE000"
 
 
 class ModelUnavailableError(RuntimeError):
-    """Raised when the local trained IndicBART V2 weights are missing or invalid."""
+    """Raised when the local trained IndicBART weights are missing or invalid."""
 
 
 class ModelBusyError(RuntimeError):
@@ -106,7 +106,7 @@ class SimplificationResult:
     changed: bool
     semantic_similarity: Optional[float]
     numbers_preserved: bool
-    model_version: str = "2.0"
+    model_version: str = "5.1"
     experimental: bool = True
     segments_total: int = 0
     segments_accepted: int = 0
@@ -185,7 +185,7 @@ def verify_model_files(model_dir: Path) -> Dict[str, Any]:
     """Verify required trained V2 files exist; never fall back to pretrained weights."""
     if not model_dir.is_dir():
         raise ModelUnavailableError(
-            f"Trained IndicBART V2 model directory not found: {model_dir.name}"
+            f"Trained IndicBART model directory not found: {model_dir.name}"
         )
 
     config_path = model_dir / "config.json"
@@ -250,7 +250,7 @@ def _select_device(configured_device: Optional[str] = None) -> str:
 
 
 class TextSimplifierService:
-    """Reusable IndicBART V2 simplification service (one instance per worker)."""
+    """Reusable local IndicBART simplification base service (one instance per worker)."""
 
     def __init__(
         self,
@@ -312,7 +312,7 @@ class TextSimplifierService:
         return get_semantic_validator(model_name=semantic_model, threshold=threshold)
 
     def load(self) -> None:
-        """Load the trained local IndicBART V2 model and tokenizer once."""
+        """Load the trained local IndicBART model and tokenizer once."""
         if self.is_loaded:
             return
         with self._load_lock:
@@ -353,8 +353,8 @@ class TextSimplifierService:
 
             logger.info(
                 "Loaded %s v%s on device=%s in %.2fs (vocab=%s)",
-                cfg.get("model_name", "AksharBuddy IndicBART V2"),
-                cfg.get("version", "2.0"),
+                cfg.get("model_name", "AksharBuddy IndicBART V5.1"),
+                cfg.get("version", "5.1"),
                 device,
                 self._load_time_seconds,
                 len(tokenizer),
@@ -666,7 +666,7 @@ class TextSimplifierService:
                 changed=" ".join(text.split()) != " ".join(simplified_text.split()),
                 semantic_similarity=avg_sim,
                 numbers_preserved=numbers_are_preserved(text, simplified_text),
-                model_version=str(self._inference_config.get("version", "2.0")),
+                model_version=str(self._inference_config.get("version", "5.1")),
                 experimental=self._inference_config.get("model_status", "experimental")
                 == "experimental",
                 segments_total=total,
@@ -684,11 +684,14 @@ _service_lock = threading.Lock()
 
 
 def get_text_simplifier() -> TextSimplifierService:
-    """Return the process-wide TextSimplifierService singleton."""
+    """Return the verified V5.1 text-simplification service singleton."""
     global _service_singleton
     with _service_lock:
         if _service_singleton is None:
-            _service_singleton = TextSimplifierService()
+            # Deliberately a function-local import to avoid a circular import.
+            from services.indicbart_v51 import V51TextSimplifierService
+
+            _service_singleton = V51TextSimplifierService()
         return _service_singleton
 
 

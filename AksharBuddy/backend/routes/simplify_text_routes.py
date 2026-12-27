@@ -2,8 +2,8 @@
 Simplify Text Routes — POST /api/simplify-text and POST /simplify
 
 Takes already-extracted or user-typed text and simplifies it using the local
-fine-tuned IndicBART V2 model with local semantic validation and conservative
-fallback to the original text.
+fine-tuned IndicBART V5.1 Epoch 1 model with local semantic validation and
+conservative fallback to the original text.
 
 This endpoint does NOT do OCR or document extraction.
 """
@@ -47,7 +47,7 @@ def _notice_for_status(validation_status: str, changed: bool) -> str:
 @simplify_text_bp.route("/api/simplify-text", methods=["POST"])
 def simplify_text():
     """
-    Simplify text using the local IndicBART V2 model.
+    Simplify text using the local IndicBART V5.1 model.
     ---
     tags:
       - Dyslexia Formatter
@@ -142,6 +142,8 @@ def simplify_text():
                 changed=any(r.changed for r in outcomes),
                 semantic_similarity=min(scores, default=None),
                 numbers_preserved=all(r.numbers_preserved for r in outcomes),
+                model_version="5.1",
+                experimental=True,
                 segments_total=accepted + fallback, segments_accepted=accepted,
                 segments_fallback=fallback,
                 fallback_reasons=sorted({reason for r in outcomes for reason in r.fallback_reasons})
@@ -178,7 +180,7 @@ def simplify_text():
         "status": "success",
         "validation_status": validation_status,
         "provider": "local-indicbart",
-        "model_version": result_obj.model_version if result_obj else "2.0",
+        "model_version": result_obj.model_version if result_obj else "5.1",
         "experimental": result_obj.experimental if result_obj else True,
         "changed": changed,
         "semantic_similarity": result_obj.semantic_similarity if result_obj else None,
@@ -205,7 +207,7 @@ def simplify_text():
 @simplify_text_bp.route("/simplify", methods=["POST"])
 def simplify_v2():
     """
-    Simplify text using the local IndicBART V2 model (V2 canonical schema).
+    Simplify text using the local IndicBART V5.1 model (canonical schema).
     ---
     tags:
       - Simplification

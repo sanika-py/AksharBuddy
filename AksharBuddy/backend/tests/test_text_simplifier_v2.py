@@ -3,7 +3,7 @@
 Covers mocked inference, semantic validation, deterministic safety checks,
 token-aware long-text segmentation, partial acceptance, concurrency,
 missing weights, unavailable semantic validator, and API error handling.
-Real-model inference is verified separately via scripts/verify_indicbart_v2.py.
+Real-model inference is verified separately via scripts/verify_indicbart_v51.py.
 """
 
 from __future__ import annotations

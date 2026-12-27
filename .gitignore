@@ -22,3 +22,6 @@ AksharBuddy/backend/models/aksharbuddy-indicbart-v2/
 AksharBuddy/backend/models/**/*.safetensors
 AksharBuddy/backend/models/**/*.bin
 AksharBuddy/backend/models/**/*.zip
+# Verified private local V5.1 checkpoint and evaluator caches
+/AksharBuddy/backend/models/indicbart-v51-epoch1/
+/AksharBuddy/backend/.simplification-evaluation-private/

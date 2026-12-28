@@ -8,7 +8,7 @@ This is a separate test version. `hadeel_major project` and its installed app we
 2. Double-click **Start AksharBuddy.cmd**. Keep the laptop awake and the backend running.
 3. Install the included **AksharBuddy.apk** on your phone once. You can transfer the APK without USB. It updates the existing app with the same package ID; export anything important before changing installed versions. This task has not installed it on your phone.
 4. Open the app → Settings → **Laptop connection**. Enter the address printed by the launcher and tap **Save and check connection**.
-5. Current laptop address when built: **http://192.168.29.68:5000**. This is the APK default; Wi-Fi can assign a different address later. An address saved in your old app overrides this default, so replace any saved `127.0.0.1` address.
+5. Enter the laptop address printed by the launcher (e.g., **http://<LOCAL_BACKEND_HOST>:5000**). Wi-Fi can assign a different address later. An address saved in your old app overrides any build default, so replace any saved `127.0.0.1` address.
 6. Choose a photo/document → check extracted text → read/listen. **Keep my words never invokes IndicBART.**
 
 Opening a folder in VS Code alone does not start a backend. Use the launcher, or Terminal → Run Task → Start AksharBuddy.

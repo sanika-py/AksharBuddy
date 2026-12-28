@@ -36,8 +36,11 @@ def start_request_timing():
 def finish_request_timing(response):
     elapsed = time.perf_counter() - g.started
     response.headers['Server-Timing'] = f'backend;dur={elapsed*1000:.1f}'
+    logged_path = request.path
+    if logged_path.startswith('/api/extraction-jobs/') and len(logged_path) > len('/api/extraction-jobs/'):
+        logged_path = '/api/extraction-jobs/<redacted>'
     logging.getLogger(__name__).info('request=%s status=%s seconds=%.3f stages=%s',
-                                   request.path, response.status_code, elapsed, g.timings)
+                                   logged_path, response.status_code, elapsed, g.timings)
     return response
 
 @app.teardown_request

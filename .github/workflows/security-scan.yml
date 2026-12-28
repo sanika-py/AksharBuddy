@@ -1,0 +1,39 @@
+name: AksharBuddy Security Scan
+
+on:
+  push:
+    branches: [main, "feature/**", "security/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  secret-and-hygiene-scan:
+    name: Secret & Sensitive-File Hygiene Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Block tracked sensitive files
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.(?!example$))|firebase_key\.json$|service[-_]?account.*\.json$|\.keystore$|\.jks$|key\.properties$|^local-logs/|research-data-private/|signed-consents/|participant-data/'; then
+            echo "ERROR: Prohibited sensitive or participant file is tracked in Git."
+            exit 1
+          fi
+
+      - name: Install official Gitleaks binary
+        run: |
+          GITLEAKS_VERSION="8.21.2"
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          sudo install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Run Gitleaks on repository (redacted output)
+        run: |
+          gitleaks detect --source . --config .gitleaks.toml --redact --no-banner --log-opts="--no-merges -n 50"

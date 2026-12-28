@@ -7,7 +7,7 @@ Changes are isolated in `AksharBuddy-LAN-repair`. The existing `hadeel_major pro
 Implemented:
 
 - Flask binds `0.0.0.0:5000`; normal launcher starts without ADB or a phone. USB reverse is an explicit `-Usb` fallback.
-- Saved LAN URL and health check in app Settings, with actionable unreachable messages. APK default is the observed laptop Wi-Fi address, `192.168.29.68`.
+- Saved LAN URL and health check in app Settings, with actionable unreachable messages. APK default is the observed laptop Wi-Fi address, `<LOCAL_BACKEND_HOST>`.
 - Android main manifest permits local HTTP. A separate firewall helper permits TCP 5000 only for LocalSubnet/Private profile; it was not executed.
 - Printed documents use Tesseract first. EasyOCR is retained as a cached, locked fallback with two CPU threads and no runtime downloads. The old code already cached the reader: reloading per request was **not** the measured cause.
 - EXIF orientation, decoded-image resizing to 2400px, per-stage timings, bounded recognition calls, and no denoising on normal successful requests.

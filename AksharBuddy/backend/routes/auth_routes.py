@@ -52,7 +52,7 @@ def register():
               type: string
               example: Email and password required
     """
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     email = data.get("email")
     password = data.get("password")
 
@@ -62,8 +62,10 @@ def register():
     try:
         uid = create_user(email, password)
         return jsonify({"message": "User registered successfully", "uid": uid})
-    except Exception as e:
+    except ValueError as e:
         return jsonify({"error": str(e)}), 400
+    except Exception:
+        return jsonify({"error": "Could not register user right now."}), 400
 
 
 @auth_bp.route("/verify", methods=["POST"])
@@ -109,7 +111,7 @@ def verify():
               type: string
               example: Invalid token
     """
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     token = data.get("id_token")
 
     if not token:
@@ -118,5 +120,5 @@ def verify():
     try:
         decoded = verify_token(token)
         return jsonify({"message": "Token valid", "uid": decoded["uid"]})
-    except Exception as e:
+    except Exception:
         return jsonify({"error": "Invalid token"}), 401

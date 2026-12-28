@@ -1,22 +1,22 @@
 [
   {
     "name": "config.json",
-    "id": "12IyAAGYgR_M08CkramhY85PfE9zDkV-i"
+    "id": "<PRIVATE_DRIVE_FILE_ID>"
   },
   {
     "name": "generation_config.json",
-    "id": "1xsOYOFVioQO0Fif9cmTj5IfW-yjNvZ5f"
+    "id": "<PRIVATE_DRIVE_FILE_ID>"
   },
   {
     "name": "tokenizer.json",
-    "id": "1jXS3JIP63_2elHh5uj8NgZBBDV4W3ixO"
+    "id": "<PRIVATE_DRIVE_FILE_ID>"
   },
   {
     "name": "tokenizer_config.json",
-    "id": "1-cSvAqz4aWEBxxrzeqgkQE9o8MLt0Lm3"
+    "id": "<PRIVATE_DRIVE_FILE_ID>"
   },
   {
     "name": "model.safetensors",
-    "id": "1ki2taoylk8VcE9HoJcRS5F02lNyDhkxm"
+    "id": "<PRIVATE_DRIVE_FILE_ID>"
   }
 ]

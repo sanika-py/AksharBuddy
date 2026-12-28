@@ -1,6 +1,7 @@
 """Bounded, single-worker extraction with polling; never invokes simplification."""
 
 import io
+import os
 import secrets
 import threading
 import time
@@ -79,13 +80,22 @@ def _work(key, data, filename, language, profile, cloud_consent=False, mode="sta
             job = _jobs.get(key)
             if job is not None:
                 job.update(state="cancelled", stage="Cancelled")
-    except Exception as exc:
+    except ValueError as exc:
         with _lock:
             job = _jobs.get(key)
             if job is not None and job["state"] != "cancelled":
                 job.update(
                     state="failed",
                     error=str(exc),
+                    stage="Could not read this file",
+                )
+    except Exception:
+        with _lock:
+            job = _jobs.get(key)
+            if job is not None and job["state"] != "cancelled":
+                job.update(
+                    state="failed",
+                    error="Could not read this file. Please try again with a clearer image or document.",
                     stage="Could not read this file",
                 )
     finally:
@@ -126,7 +136,8 @@ def create_job():
     upload = request.files.get("file")
     if upload is None or not upload.filename:
         return jsonify(status="error", error="Choose a file."), 400
-    ext = upload.filename.rsplit(".", 1)[-1].lower()
+    safe_filename = os.path.basename(upload.filename.replace("\\", "/")) or "upload"
+    ext = safe_filename.rsplit(".", 1)[-1].lower()
     processor = {"docx": docx_processor, "pdf": pdf_processor}.get(ext, image_processor)
     limit = processor.MAX_SIZE_MB * 1024 * 1024
     data = upload.read(limit + 1)
@@ -160,7 +171,7 @@ def create_job():
         _work,
         key,
         data,
-        upload.filename,
+        safe_filename,
         language,
         request.form.get("profile", "moderate"),
         cloud_consent,

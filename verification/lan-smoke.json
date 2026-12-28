@@ -1,5 +1,5 @@
 {
-  "base": "http://192.168.29.68:50514",
+  "base": "http://<LOCAL_BACKEND_HOST>:50514",
   "scope": "Laptop HTTP stack via LAN IPv4; physical phone and router not tested",
   "health": {
     "offline": true,

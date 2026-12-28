@@ -117,7 +117,7 @@ All endpoints were tested live against the real verified V5.1 weights and offlin
 ### Start Flask Backend on Trusted Private LAN
 
 ```powershell
-Set-Location "C:\Users\Sanika V Chougule\OneDrive\Desktop\Eng.Sanika\AksharBuddy2.0\AksharBuddy\backend"
+Set-Location "<LOCAL_PROJECT_PATH>\AksharBuddy\backend"
 $env:HF_HUB_OFFLINE = "1"
 $env:TRANSFORMERS_OFFLINE = "1"
 $env:AKSHARBUDDY_DEVICE = "cpu"

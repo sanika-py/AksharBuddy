@@ -1,0 +1,23 @@
+title = "AksharBuddy Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allow legitimate public Firebase client config, sanitized placeholders, and synthetic test fixtures."
+paths = [
+  '''^AksharBuddy/aksharally_ui/lib/firebase_options\.dart$''',
+  '''^AksharBuddy/backend/\.env\.example$''',
+  '''^AksharBuddy/aksharally_ui/test/''',
+  '''^AksharBuddy/backend/tests/''',
+  '''^docs/security/''',
+]
+regexes = [
+  '''<LOCAL_PROJECT_PATH>''',
+  '''<LOCAL_USER_PATH>''',
+  '''<LOCAL_USERNAME>''',
+  '''<LOCAL_BACKEND_HOST>''',
+  '''<TEST_DEVICE_ID>''',
+  '''<EXTRACTION_JOB_ID>''',
+  '''<PRIVATE_DRIVE_FILE_ID>''',
+]

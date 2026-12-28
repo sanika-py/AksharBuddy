@@ -9,7 +9,7 @@
 | Phase | Scope | Runtime Status | Evidence |
 |---|---|---|---|
 | PR #1–#6 (Backend) | Local Tesseract `layout_v1`, OpenCV preprocessing, IndicBART V2, MPNet validation, build fingerprint | **Complete** | `210` passed (`1` skipped) in `unittest`; `benchmark_offline_ocr.py` `100%` exact match (`0.0000` CER); `verify_live_reader.py --live --model` passed (`en`, `hi`, `mr`) |
-| Phase 1 (Flutter ML Kit) | On-device Android Latin + Devanagari OCR, dual-script fusion, selective crop retries, R8 ProGuard rules | **Complete** | Physical device (`moto g64 5G`, `ZD222M4YW6`) confirmed working on `v10` release APK; unit & integration tests passing |
+| Phase 1 (Flutter ML Kit) | On-device Android Latin + Devanagari OCR, dual-script fusion, selective crop retries, R8 ProGuard rules | **Complete** | Physical device (`moto g64 5G`, `<TEST_DEVICE_ID>`) confirmed working on `v10` release APK; unit & integration tests passing |
 | Phase 2 (Generalized Layout V2) | Template-independent coordinate normalization, line grouping, spatial graph, column/grid reconstruction, reading order, edit reconciliation | **Complete** | Integrated into `MlkitAdapter.toFormatResult` and `ReadingScreen`; `StructuredContentView` updated for all block types |
 | Phase 3 (Optimized Geometry + `LayoutDetector` Interface) | 44-document evaluation harness, geometry tuning, extensible `LayoutDetector` + `RegionWordMatcher` | **Complete** | `44/44` (`100%`) on frozen 44-document layout benchmark (`p50=0.372 ms`, `p95=1.390 ms`) |
 | Post-OCR Stabilization & Cleanup | Error handling hardening, temp file cleanup guarantees, portable test paths, `.gitignore` & docs hygiene | **Complete** | All High/Medium defects below resolved and re-verified |

@@ -1,6 +1,6 @@
 """Actual HTTP on the laptop LAN address; not a physical-phone test."""
 from pathlib import Path
-import sys,time,json,threading
+import os,sys,time,json,threading
 R=Path(__file__).resolve().parent
 sys.path.insert(0,str(R.parent/'AksharBuddy/backend'))
 import requests
@@ -8,7 +8,8 @@ from werkzeug.serving import make_server
 from app import app
 server=make_server('0.0.0.0',0,app,threaded=True)
 thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
-base=f'http://192.168.29.68:{server.server_port}'
+lan_host=os.environ.get('AKSHARBUDDY_LAN_HOST','127.0.0.1')
+base=f'http://{lan_host}:{server.server_port}'
 session=requests.Session();session.trust_env=False
 report={'base':base,'scope':'Laptop HTTP stack via LAN IPv4; physical phone and router not tested'}
 try:

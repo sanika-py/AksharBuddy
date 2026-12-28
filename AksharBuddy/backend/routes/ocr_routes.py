@@ -57,12 +57,14 @@ def process_ocr():
     image = request.files["image"]
     language = request.form.get("language", "en")
 
-    if not image.filename.lower().endswith((".png", ".jpg", ".jpeg")):
+    if not image.filename or not image.filename.lower().endswith((".png", ".jpg", ".jpeg")):
         return jsonify({"success": False, "error": "Invalid file type. Only PNG, JPG, JPEG allowed."}), 400
 
     try:
         extracted_text = extract_text(image, language)
-    except Exception as e:
-        return jsonify({"success": False, "error": str(e)}), 500
+    except ValueError as e:
+        return jsonify({"success": False, "error": str(e)}), 400
+    except Exception:
+        return jsonify({"success": False, "error": "OCR processing failed. Please try a clearer image."}), 500
 
     return jsonify({"success": True, "extracted_text": extracted_text})

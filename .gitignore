@@ -3,8 +3,41 @@ AksharBuddy.apk
 *.aab
 .env
 **/.env
-# Runtime logs
+.env.*
+**/.env.*
+!.env.example
+!**/.env.example
+# Credentials, certificates, and signing secrets
+firebase_key.json
+**/firebase_key.json
+*service-account*.json
+*service_account*.json
+**/key.properties
+*.jks
+*.keystore
+*.pem
+*.p12
+*.pfx
+*.key
+# Private local model manifests with private Drive IDs
+AksharBuddy/backend/models/**/DOWNLOAD_FILES.local.json
+AksharBuddy/backend/models/**/SOURCE_MANIFEST.local.json
+# Runtime and crash logs
 local-logs/
+*.log
+crash-reports/
+# Private backups and security scan outputs
+*.bundle
+private-backups/
+security-reports-private/
+# Research participant data, consent forms, and private OCR uploads
+research-data-private/
+participant-data/
+signed-consents/
+evaluation/document-scanner/private/
+AksharBuddy/backend/uploads/
+AksharBuddy/backend/temp_uploads/
+# Build and tool caches
 AksharBuddy/aksharally_ui/test/failures/
 AksharBuddy/aksharally_ui/.dart_tool/
 AksharBuddy/aksharally_ui/build/
@@ -14,9 +47,7 @@ AksharBuddy/aksharally_ui/build/
 .pytest_cache/
 .mypy_cache/
 **/.venv/
-**/key.properties
-*.jks
-*.keystore
+# Model weights and large binary checkpoints
 AksharBuddy/backend/models/aksharbuddy-indicbart/model.safetensors
 AksharBuddy/backend/models/aksharbuddy-indicbart-v2/
 AksharBuddy/backend/models/**/*.safetensors
